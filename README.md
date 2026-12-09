@@ -139,6 +139,26 @@ dsh plugin --profile web add dsh-agy-link
 # 4. 在 /model 选择器中挑选 Antigravity (agy CLI) 模型，立即开启对话！
 ```
 
+### 🔧 自建修补版（`fix` 分支）
+
+本 fork 的 `fix` 分支只维护一处本地修补：`src/host/recording-helpers.ts` 的 `selectSpanUsage()` —— 当某一轮没有 per-call step 样本时，回落到 `session/prompt` 结果信封里的 usage（仅在该信封自带 token breakdown 时采用）。
+
+- **为什么**：0.6.149 起（issue #320）上游改为「无 per-call 样本就不上报 usage」，用来规避 CLI `-p` 路径把**会话累计**信封当成上下文占用。但 `transport: acp` 下 agy 1.5.2x 的 prompt 结果信封是**单次调用**口径；省略后 DSH 与 `@kyf-eng/dsh-cacheline` 读不到该轮 `cacheReadTokens`，`/agy status` 的 cache 命中会长期停在 0%。
+- **代价**：CLI `-p` 路径若某轮没有 per-call 样本，回落后可能上报累计信封（即上游 #320 描述的虚高）。建议只在 ACP 常驻场景使用本分支。
+
+安装（git 依赖安装时会执行 `prepare` → `tsdown` 构建，需能访问 npm registry）：
+
+```bash
+dsh plugin --profile <profile> add github:Mocondo842/dsh-agy-link#fix
+```
+
+重新拉取分支最新提交 / 回到官方包：
+
+```bash
+dsh plugin --profile <profile> add github:Mocondo842/dsh-agy-link#fix
+dsh plugin --profile <profile> add dsh-agy-link@latest
+```
+
 > 无头运行（`dsh headless`）的最小权限配置见 [docs/CONFIGURATION.md](./docs/CONFIGURATION.md)。
 
 ---

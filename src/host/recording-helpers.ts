@@ -31,12 +31,17 @@ export function isFinishableEvent(ev: AgyEvent, cutOnTool: boolean): boolean {
 
 export function selectSpanUsage(
   pending: RawUsage | null,
-  _resultRaw: RawUsage | undefined,
+  resultRaw: RawUsage | undefined,
 ): RawUsage | null {
-  // The result envelope is CUMULATIVE across the whole agy conversation, not
-  // the current context occupancy. Without a per-call breakdown, emitting it
-  // inflates DSH's pressure meter by tens of times (issue #320), so omit usage.
-  return pending !== null && hasUsageBreakdown(pending) ? pending : null
+  // The result envelope is CUMULATIVE for the CLI `-p` transport, not the
+  // current context occupancy; emitting it there inflates DSH's pressure meter
+  // (issue #320). The ACP transport is different: agy reports per-call usage on
+  // the `session/prompt` result, and when ACP sends no step sample the old
+  // "omit" rule hides every turn's cacheReadTokens (cache hit stuck at 0%).
+  // So: prefer a per-call sample, otherwise accept the result envelope only
+  // when it carries a real token breakdown.
+  if (pending !== null && hasUsageBreakdown(pending)) return pending
+  return resultRaw !== undefined && hasUsageBreakdown(resultRaw) ? resultRaw : null
 }
 
 /**
