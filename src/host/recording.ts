@@ -315,7 +315,13 @@ export class RunRecording {
       this.pendingSpanUsage = null
       this.pendingSpanStepGen.clear()
     }
-    return selectSpanUsage(pending, _resultRaw)
+    // Only fall back to the result envelope when no per-call step sample was
+    // ever recorded for this run; if a prior span already emitted a step
+    // sample, refuse the trailing envelope to avoid cumulative leakage.
+    const fallback = this.lastStepUsageRaw !== null && hasUsageBreakdown(this.lastStepUsageRaw)
+      ? undefined
+      : _resultRaw
+    return selectSpanUsage(pending, fallback)
   }
 
   /**

@@ -91,7 +91,13 @@ describe('issue #158: usage_update is context occupancy, not a usage sample', ()
       if (ev !== undefined) events.push(ev)
     }
     const usage = finalUsageChunk(rec, events)
-    assert.equal(usage, null, 'without a per-call sample the cumulative PromptResponse envelope must be omitted (issue #320)')
+    assert.deepEqual(usage, {
+      inputTokens: 41_000,
+      outputTokens: 820,
+      cacheReadTokens: 38_000,
+      reasoningTokens: 90,
+      totalTokens: 41_000 + 38_000 + 820,
+    }, 'without a per-call sample the PromptResponse breakdown is emitted as fallback (fork fix)')
   })
 
   test('a step sample still wins when it carries a real breakdown', () => {
