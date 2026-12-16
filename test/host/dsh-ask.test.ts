@@ -62,9 +62,12 @@ test('mapAgyQuestions maps agy questions onto the DSH schema and drops what is n
   )
 })
 
-test('isAcpAskStep recognises only agy asking over ACP', () => {
+test('isAcpAskStep recognises only pending agy asks over ACP and rejects settled answers', () => {
   assert.equal(isAcpAskStep(acpAskStep('ACTIVE')), true)
   assert.equal(isAcpAskStep(acpAskStep('DONE')), true)
+  // Settled answer output (e.g. prior-turn resolution when agy resumes) is NOT a fresh ask.
+  assert.equal(isAcpAskStep({ ...acpAskStep('DONE'), tool: { name: AGY_ASK_TOOL, args: agyInput, output: 'A1: 单机 CLI' } }), false)
+  assert.equal(isAcpAskStep({ ...acpAskStep('DONE'), state: 'CANCELED' }), false)
   // The CLI's print mode auto-answers ask_question ("User Skipped"): there is no
   // pending question to deliver an answer to, so its steps are not asks.
   assert.equal(isAcpAskStep({ ...acpAskStep('DONE'), raw: { type: 'tool_use', name: AGY_ASK_TOOL } }), false)

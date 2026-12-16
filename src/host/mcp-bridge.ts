@@ -118,6 +118,8 @@ interface McpBridgeOptions {
   /** Direct DSH `ctx.userQuestions` service so MCP `ask_user_question` blocks cleanly without 120s timed pending. */
   userQuestions?: () => UserQuestionsServiceLike | undefined
   askQuestionBridge?: () => boolean
+  /** Omit MCP `ask_user_question` (ACP uses native `ask_question` synthesis to avoid agy's 3m0s MCP call timeout). */
+  suppressMcpAsk?: () => boolean
   onInteractiveWait?: (sessionId: string, active: boolean) => void
   log?: (msg: string) => void
   /** Max buffered request-body bytes (tests use a small value). */
@@ -193,7 +195,7 @@ async function respondWithTools(
     const definitions = step?.toolSet.view(step.agent)
     const schemas = projectMcpAskSchemas(baseSchemas.map(schema => withToolMetadata(schema,
       definitions ? definitions.get(schema.name) : svc.get?.(schema.name, sessionAgent),
-    )), canDirectAsk(opts), !noStep)
+    )), canDirectAsk(opts), !noStep, Boolean(opts.suppressMcpAsk?.()))
     const allows = bridgeAllows(opts.scope?.() ?? 'all', opts.allowlist())
     return projectBridgeTools(schemas, name => allows(name) && (name !== 'run_code' || !!step), toolNameBudget(serverKey)).map(({ name, tool }) => ({
       name,
@@ -419,6 +421,7 @@ export function startMcpBridge(opts: McpBridgeOptions): Promise<McpBridge> {
     })
   })
   return new Promise((resolve, reject) => {
+    server.requestTimeout = 0
     server.once('error', reject)
     server.listen(0, '127.0.0.1', () => {
       server.unref()
@@ -426,14 +429,8 @@ export function startMcpBridge(opts: McpBridgeOptions): Promise<McpBridge> {
       const port = typeof addr === 'object' && addr !== null ? addr.port : 0
       opts.log?.('mcp bridge listening on 127.0.0.1:' + port)
       resolve({
-        bridgeScript: opts.bridgeScript,
-        token,
-        url: 'http://127.0.0.1:' + port,
-        port,
-        noteToolsChanged,
-        toolsEpoch: () => toolChanges.current(),
-        toolReport: () => lastToolReport,
-        bindProcessRoute,
+        bridgeScript: opts.bridgeScript, token, url: 'http://127.0.0.1:' + port, port,
+        noteToolsChanged, toolsEpoch: () => toolChanges.current(), toolReport: () => lastToolReport, bindProcessRoute,
         close: () => new Promise<void>((done) => {
           routeAliases.clear()
           toolChanges.releaseAll()

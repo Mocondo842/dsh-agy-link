@@ -1,4 +1,4 @@
-import { bridgeAllows, projectBridgeTools, toolNameBudget } from '../common/bridge-tools.ts'
+import { bridgeAllows, COMMAND_SHELL_TOOLS, projectBridgeTools, toolNameBudget } from '../common/bridge-tools.ts'
 import { NATIVE_SUBAGENTS_DISABLED_NOTICE } from '../common/subagent-policy.ts'
 import { lastHistoryIndex } from './history-boundary.ts'
 // Prompt assembly (ADR-7): turn DSH messages into the single agy prompt for
@@ -17,7 +17,7 @@ import type { CompactionNotice } from '../common/compaction.ts'
 import type { CallContext } from './call-context.ts'
 import { buildCompactionPrompt } from './compaction-prompt.ts'
 import { toolCallIdOf } from './continuation.ts'
-import { ASK_BRIDGE_PREFIX, askAnswerPrompt, askQuestionsOfCall } from '../host/dsh-ask.ts'
+import { ASK_BRIDGE_PREFIX, askAnswerPrompt, askQuestionsOfCall, classifyAskToolContinuation } from '../host/dsh-ask.ts'
 import { stageHistoricalAttachments, stageLivePromptMedia } from './history-media.ts'
 import { plannedWatermarks, systemDelta, systemPrefix, type SystemWatermarks } from './system-budget.ts'
 import { deliverSystemPrompt } from './system-delivery.ts'
@@ -82,6 +82,15 @@ function bridgeRouting(server: string, tools: NonNullable<AgyGenerateOptions['to
   if (colliding.length) {
     const labels = colliding.map(({ tool, name }) => tool.name === name ? name : `${tool.name} (MCP name ${name})`)
     hint += ` For ${labels.join(', ')}, you MUST use MCP server ${server} in this DSH session. Never call AGY's same-named built-in tools for these operations.`
+  }
+  if (cfg.transport === 'acp' && cfg.askQuestionBridge) {
+    hint += ` For interactive user questions or confirmations (including simple yes/no), call AGY's built-in \`ask_question\` tool instead of listing questions in plain text — the host presents it as a native long-wait card.`
+  }
+  if (cfg.mcpBridgeScope === 'host-only') {
+    const shell = exposed.find(({ tool }) => COMMAND_SHELL_TOOLS.has(tool.name))
+    if (shell) {
+      hint += ` For shell commands in this DSH session, prefer MCP server ${server}'s \`${shell.name}\` tool (DSH's native shell runtime, e.g. PowerShell 7 on Windows) over AGY's built-in \`run_command\`.`
+    }
   }
   return hint + '\n\n'
 }
@@ -170,8 +179,13 @@ export async function buildPromptPlan(input: PromptPlanInput, freshConversation 
     stagedImages.push(...staged.stagedImages)
   }
   const routingTools = input.routingTools ?? options.tools
-  const bridgeHint = input.bridgeServer && routingTools?.length ? bridgeRouting(input.bridgeServer, routingTools, cfg) : ''
-  const subagentHint = !cfg.nativeSubagents && !isAux ? `${NATIVE_SUBAGENTS_DISABLED_NOTICE}\n\n` : ''
+  // When replying to a pending ACP `ask_question` on an existing bound session,
+  // agy parses the prompt directly into A1..An: prepending routing boilerplate
+  // pollutes A1 and repeats hints already present in the live conversation.
+  const askContinuation = resolvedBinding !== undefined && !isAux ? classifyAskToolContinuation(messages) : 'none'
+  const isAskReply = askContinuation === 'answered' || askContinuation === 'skipped'
+  const bridgeHint = !isAskReply && input.bridgeServer && routingTools?.length ? bridgeRouting(input.bridgeServer, routingTools, cfg) : ''
+  const subagentHint = !isAskReply && !cfg.nativeSubagents && !isAux ? `${NATIVE_SUBAGENTS_DISABLED_NOTICE}\n\n` : ''
   const routing = bridgeHint + subagentHint
   // A host-declared auxiliary purpose (issue #262) gets its system slot only
   // when it explicitly supplied one: dsh-timeline's level-0 report forbids

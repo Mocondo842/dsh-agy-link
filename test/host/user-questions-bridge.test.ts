@@ -390,3 +390,39 @@ test('MCP bridge routes ask_user_question directly to ctx.userQuestions while en
     await bridge.close()
   }
 })
+
+test('MCP bridge suppresses ask_user_question when suppressMcpAsk is active (ACP uses native ask_question)', async () => {
+  const fakeTools = {
+    schemas: () => [
+      { name: 'read', description: 'read file', parameters: { properties: { path: { type: 'string' } } } },
+      { name: 'ask_user_question', description: 'ask', parameters: { required: ['questions'], properties: { questions: { type: 'array', items: { type: 'object' } } } } },
+    ],
+    execute: async () => ({ content: [{ type: 'text', text: 'ok' }] }),
+  } satisfies ToolsServiceLike
+  const fakeStep = {
+    agent: { id: 'a1', session: { id: 's1' } },
+    signal: new AbortController().signal,
+    toolSet: { view: () => new Map([['read', {}], ['ask_user_question', {}]]) },
+    schemas: fakeTools.schemas(),
+  }
+  let suppress = true
+  const bridge = await startMcpBridge({
+    bridgeScript: BRIDGE_SCRIPT,
+    tools: () => fakeTools,
+    allowlist: () => '',
+    resolveStep: () => fakeStep as never,
+    userQuestions: () => ({ ask: async () => ({ answers: [] }) }),
+    suppressMcpAsk: () => suppress,
+  })
+  try {
+    const headers = { Authorization: 'Bearer ' + bridge.token, 'X-DSH-Route': 'r1' }
+    const acpList = (await (await fetch(bridge.url + '/tools', { headers })).json()) as { tools: Array<{ dshName: string }> }
+    assert.deepEqual(acpList.tools.map((t) => t.dshName), ['read'])
+
+    suppress = false
+    const cliList = (await (await fetch(bridge.url + '/tools', { headers })).json()) as { tools: Array<{ dshName: string }> }
+    assert.deepEqual(cliList.tools.map((t) => t.dshName).sort(), ['ask_user_question', 'read'])
+  } finally {
+    await bridge.close()
+  }
+})

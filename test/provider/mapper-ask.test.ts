@@ -101,3 +101,64 @@ test('a question is never a finished goal: the ask wins over update_goal', () =>
   const calls = toolCalls(mapAll({ supportsAskUser: 'direct', supportsGoalUpdate: true, goalContext: { goalId: 'g1', revision: 1 } }, askTurn()))
   assert.deepEqual(calls.map((b) => b.name), ['ask_user_question'])
 })
+
+test('resuming after an answered ACP ask does not re-synthesise the prior question at turn end', () => {
+  // Turn N+1: agy first settles Turn N's pending ask_question via tool_call_update
+  // (no tool_call opened in this span, and/or carries settled answer output),
+  // then streams the final answer with no further tools and finishes.
+  const resumedWithOutput: unknown[] = [
+    { kind: 'init', conversationId: 'c1', raw: {} },
+    {
+      kind: 'step',
+      stepKey: 'call-7',
+      stepKind: 'tool',
+      state: 'DONE',
+      text: 'A1: 单机',
+      conversationId: 'c1',
+      tool: { name: 'ask_question', args: ASK_ARGS, output: 'A1: 单机' },
+      raw: { sessionUpdate: 'tool_call_update', toolCallId: 'call-7', name: 'ask_question' },
+    },
+    { kind: 'step', stepKey: 't2', stepKind: 'text', text: '全部方案已收敛，以下为完整计划。', conversationId: 'c1' },
+    { kind: 'result', conversationId: 'c1', ok: true, response: '', usage: {} },
+  ]
+  const chunks1 = mapAll({ supportsAskUser: 'direct' }, resumedWithOutput)
+  assert.equal(toolCalls(chunks1).length, 0, 'must neither re-ask nor emit a duplicate mirror card')
+  assert.equal(finishOf(chunks1), 'stop')
+
+  // Even if the settlement tool_call_update carries empty output, a lone update
+  // without an opening tool_call in this span is still a prior-turn settlement.
+  const resumedEmptyOutput: unknown[] = [
+    { kind: 'init', conversationId: 'c1', raw: {} },
+    acpTool('call-7', 'ask_question', ASK_ARGS, 'DONE'),
+    { kind: 'step', stepKey: 't2', stepKind: 'text', text: '最终计划。', conversationId: 'c1' },
+    { kind: 'result', conversationId: 'c1', ok: true, response: '', usage: {} },
+  ]
+  const chunks2 = mapAll({ supportsAskUser: 'direct' }, resumedEmptyOutput)
+  assert.equal(toolCalls(chunks2).length, 0)
+  assert.equal(finishOf(chunks2), 'stop')
+
+  // A genuinely NEW follow-up ask opened later in the same resumed turn still synthesises.
+  const nextQuestions = { questions: [{ question: '第二轮问题？', options: ['A', 'B'], is_multi_select: false }] }
+  const resumedThenNewAsk: unknown[] = [
+    { kind: 'init', conversationId: 'c1', raw: {} },
+    {
+      kind: 'step',
+      stepKey: 'call-7',
+      stepKind: 'tool',
+      state: 'DONE',
+      text: 'A1: 单机',
+      conversationId: 'c1',
+      tool: { name: 'ask_question', args: ASK_ARGS, output: 'A1: 单机' },
+      raw: { sessionUpdate: 'tool_call_update', toolCallId: 'call-7', name: 'ask_question' },
+    },
+    acpTool('call-8', 'ask_question', nextQuestions, 'ACTIVE'),
+    acpTool('call-8', 'ask_question', nextQuestions, 'DONE'),
+    { kind: 'result', conversationId: 'c1', ok: true, response: '', usage: {} },
+  ]
+  const chunks3 = mapAll({ supportsAskUser: 'direct' }, resumedThenNewAsk)
+  const calls3 = toolCalls(chunks3)
+  assert.equal(calls3.length, 1)
+  assert.equal(calls3[0]?.name, 'ask_user_question')
+  assert.match(String(calls3[0]?.arguments), /第二轮问题/)
+  assert.equal(finishOf(chunks3), 'tool-calls')
+})

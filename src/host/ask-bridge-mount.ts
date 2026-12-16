@@ -53,6 +53,13 @@ export function mcpBridgeUserQuestionsOpts(
     resolveAgent: opts.resolveAgent,
     userQuestions: () => resolveUserQuestionsService(ctx),
     askQuestionBridge: () => opts.getConfig().enabled && opts.getConfig().askQuestionBridge,
+    // Under ACP, agy.exe enforces a hard 3m0s timeout on external MCP tool calls,
+    // whereas AGY's built-in `ask_question` parks the turn and synthesizes a native
+    // DSH `ask_user_question` card that respects long-wait / AnswerWaitTime budgets.
+    suppressMcpAsk: () => {
+      const cfg = opts.getConfig()
+      return cfg.enabled && cfg.transport === 'acp' && cfg.askQuestionBridge
+    },
     onInteractiveWait: (sessionId: string, active: boolean) => {
       resolveSessionRun(opts.activeRun, sessionId)?.setInteractiveWait?.(active)
     },

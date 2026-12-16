@@ -18,7 +18,7 @@ import type { LlmFailure, StreamChunk } from '@deepseek-ai/dsh-llm'
 import { isAgyFailureBanner, isAgyQuotaBannerLine, isNonConsumableResultError, type AgyEvent, type RawUsage } from '../../common/types.ts'
 import { type CompactionNotice, renderCompactionMarker } from '../../common/compaction.ts'
 import { buildGoalCompleteToolCallBlock, buildPlanExitToolCallBlock, type GoalContext, type HostToolSupport } from '../../host/dsh-goal.ts'
-import { askSynthesisChunks, trailingAskQuestions, type AskStepLike } from '../../host/dsh-ask.ts'
+import { askSynthesisChunks, trackAcpAskStep, trailingAskQuestions, type AskStepLike } from '../../host/dsh-ask.ts'
 import { composeThinkingText } from './thoughts.ts'
 import { splitPendingEmbedFragment, splitPendingMarkdownLink, splitPendingWarn, stripQuotaBannerLines, suffixDelta } from './text.ts'
 import { formatAssistantText } from './text-format.ts'
@@ -126,8 +126,8 @@ export class EventMapper {
   private pendingLeadingWs = ''
   private readonly toolCallStates = new Map<string, ToolCallState>()
   private emittedCompactionNotice = false
-  /** The span's last tool step: a trailing `ask_question` becomes the host's question card. */
   private lastToolStep: AskStepLike | null = null
+  private readonly openedAskKeys = new Set<string>()
 
   constructor(private readonly opts: EventMapperOptions) {
     this.sawTextStep = opts.initialSawText === true
@@ -403,15 +403,14 @@ export class EventMapper {
         return
       }
       if (ev.stepKind === 'tool' && ev.tool) {
-        this.lastToolStep = ev
-        // Only a COMPLETED step becomes a card.
-        // agy ≥1.1.15 stream-json emits two envelopes per tool step:
-        //  1. state: 'ACTIVE' with name and metadata args only (payload in progress)
-        //  2. state: 'DONE' when complete. Some tools (run_command, view_file)
-        //     carry an output string in tool_info; others (replace_file_content,
-        //     write_to_file) emit no output property on success.
-        // Therefore, a step is complete if state is DONE/ERROR, or if output/error
-        // was recorded (for older agy versions or mocks where state is omitted).
+        const askKind = trackAcpAskStep(ev, this.openedAskKeys)
+        if (askKind === 'settled-prior') {
+          if (this.lastToolStep?.stepKey === ev.stepKey) this.lastToolStep = null
+          if (this.opts.supportsAskUser) return
+        } else {
+          this.lastToolStep = ev
+        }
+        // Only a COMPLETED step becomes a card (state DONE/ERROR/CANCELED/RUNNING, or legacy output/error).
         const isCompleted =
           ev.state === 'DONE' ||
           ev.state === 'ERROR' ||
@@ -419,17 +418,7 @@ export class EventMapper {
           ev.state === 'CANCELLED' ||
           ev.state === 'RUNNING' ||
           (ev.state === undefined && (ev.tool.output !== undefined || ev.tool.error !== undefined))
-        if (!isCompleted) {
-          // While a step is ACTIVE the turn shows no content of its own. It used
-          // to append a `[agy tool running: …]` note into the reasoning block as
-          // a "not frozen" signal, but that note was indistinguishable from the
-          // model's real thinking, repeated once per tool call (121 times in one
-          // recorded session), and it was persisted and replayed to the model as
-          // reasoning for every later turn. DSH already renders the running span
-          // itself, so the card that the completed step cuts below is the only
-          // progress surface this mapper needs.
-          return
-        }
+        if (!isCompleted) return
         if (ev.state === 'RUNNING' && (ev.tool.output === undefined || ev.tool.output === '')) {
           ev.tool.output = ev.text !== '' ? ev.text : formatRunningToolFallback(ev.tool.name, ev.tool.args)
         }

@@ -162,7 +162,9 @@ export function projectMcpAskSchemas<T extends { name: string; description: stri
   schemas: readonly T[],
   canAskDirect: boolean,
   admitSynthesized: boolean,
+  suppressMcpAsk = false,
 ): Array<T | typeof ASK_USER_QUESTION_SCHEMA> {
+  if (suppressMcpAsk) return schemas.filter((s) => s.name !== ASK_USER_QUESTION_TOOL_NAME)
   if (!canAskDirect) return [...schemas]
   let sawAsk = false
   const mapped = schemas.map((s) => {
@@ -491,6 +493,7 @@ export function startAskQuestionBridge(opts: {
       try { sendJson(res, 500, { error: 'internal' }) } catch { /* closed */ }
     })
   })
+  server.requestTimeout = 0
   return new Promise((resolve, reject) => {
     server.once('error', reject)
     server.listen(0, '127.0.0.1', () => {

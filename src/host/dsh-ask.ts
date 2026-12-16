@@ -97,8 +97,10 @@ export function mapAgyQuestions(input: unknown): DshAskQuestion[] | null {
 /** The part of a recorded step the ask rules read; an AgyEvent satisfies it. */
 export interface AskStepLike {
   kind: string
+  stepKey?: string
   stepKind?: string
-  tool?: { name?: string; args?: unknown }
+  state?: string
+  tool?: { name?: string; args?: unknown; output?: unknown; error?: string }
   raw?: unknown
 }
 
@@ -106,15 +108,48 @@ function acpSessionUpdate(raw: unknown): string {
   return raw !== null && typeof raw === 'object' ? String((raw as { sessionUpdate?: unknown }).sessionUpdate ?? '') : ''
 }
 
+function hasSettledAskOutput(ev: AskStepLike): boolean {
+  if (ev.state === 'ERROR' || ev.state === 'CANCELED' || ev.state === 'CANCELLED') return true
+  if (typeof ev.tool?.error === 'string' && ev.tool.error.trim() !== '') return true
+  const out = ev.tool?.output
+  if (typeof out === 'string') return out.trim() !== ''
+  return out !== undefined && out !== null
+}
+
 /**
- * True for a tool step that is agy asking the user OVER ACP. The CLI's print
- * mode has no pending question — it auto-answers `ask_question` — so a step
- * that did not come from an ACP session update is never an ask to forward.
+ * True for a tool step that is agy asking the user OVER ACP and still awaiting
+ * an answer. The CLI's print mode has no pending question — it auto-answers
+ * `ask_question` — and a step carrying settled answer output (such as a prior
+ * turn's `tool_call_update` arriving when agy resumes with the user's answer)
+ * is already answered, never a fresh ask to synthesize again.
  */
 export function isAcpAskStep(ev: AskStepLike): boolean {
   if (ev.kind !== 'step' || ev.stepKind !== 'tool' || ev.tool?.name !== AGY_ASK_TOOL) return false
   const update = acpSessionUpdate(ev.raw)
-  return update === 'tool_call' || update === 'tool_call_update'
+  if (update !== 'tool_call' && update !== 'tool_call_update') return false
+  return !hasSettledAskOutput(ev)
+}
+
+/**
+ * Classify an ACP `ask_question` step within the current span so a prior turn's
+ * settlement `tool_call_update` (no `tool_call` opened in this span, or already
+ * carrying answer output) is never mistaken for a new pending question at turn end.
+ */
+export function trackAcpAskStep(
+  ev: AskStepLike,
+  openedAskKeys: Set<string>,
+): 'opened' | 'pending-update' | 'settled-prior' | 'other' {
+  if (ev.kind !== 'step' || ev.stepKind !== 'tool' || ev.tool?.name !== AGY_ASK_TOOL) return 'other'
+  const update = acpSessionUpdate(ev.raw)
+  if (update !== 'tool_call' && update !== 'tool_call_update') return 'other'
+  if (mapAgyQuestions(ev.tool.args) === null) return 'other'
+  const key = typeof ev.stepKey === 'string' ? ev.stepKey : ''
+  if (update === 'tool_call' && !hasSettledAskOutput(ev)) {
+    if (key !== '') openedAskKeys.add(key)
+    return 'opened'
+  }
+  if (hasSettledAskOutput(ev)) return 'settled-prior'
+  return key !== '' && openedAskKeys.has(key) ? 'pending-update' : 'settled-prior'
 }
 
 /** The questions of a step when it is a mappable ACP ask, else null. */

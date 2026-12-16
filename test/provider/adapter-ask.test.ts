@@ -76,3 +76,52 @@ test('a question the user has not answered yet ends the hop without calling agy'
   assert.ok(finish)
   assert.equal(finish.reason.kind, 'stop')
 })
+
+test('ACP ask-reply continuation omits routing boilerplate so A1 is never polluted, while normal ACP turns guide built-in ask_question', async () => {
+  const { buildPromptPlan } = await import('../../src/provider/prompt.ts')
+  const { resolveCallContext } = await import('../../src/provider/call-context.ts')
+  const { purposePolicy } = await import('../../src/provider/purpose-policy.ts')
+  const { defaultConfig } = await import('../../src/common/types.ts')
+  const { SessionStore } = await import('../../src/host/sessions.ts')
+  const work = mkdtempSync(join(tmpdir(), 'agy-ask-prompt-'))
+  try {
+    const store = new SessionStore(join(work, 'sessions.json'))
+    store.set('sess-bound:acc1', { conversationId: 'conv-live-1', lastMessageCount: 2, updatedAt: Date.now(), model: 'gemini-4-neon' })
+    const cfg = { ...defaultConfig(), transport: 'acp' as const, mcpBridge: true, askQuestionBridge: true, nativeSubagents: false, workspaceRoot: work }
+    const routingTools = [{ name: 'send_message', description: 'send', parameters: {} }]
+    const deps = {
+      store,
+      getActiveRun: () => undefined,
+      recentlyCompactedSessions: new Map<string, number>(),
+      deliverContext: async (digest: string) => digest,
+    }
+
+    const freshOpts = opts([{ role: 'user', content: '计划: 优化方案' } as unknown as Message], { sessionId: 'sess-fresh' as never, tools: routingTools as never })
+    const freshCtx = resolveCallContext({ options: freshOpts, cfg, bin: 'agy', warnOnce: () => {} })
+    const freshPlan = await buildPromptPlan({
+      bridgeServer: 'dsh-tools-9999',
+      routingTools: routingTools as never,
+      options: freshOpts,
+      cfg, ctx: freshCtx, policy: purposePolicy(freshCtx),
+      account: { id: 'acc1', dir: work } as never, model: 'gemini-4-neon', activeModel: 'gemini-4-neon',
+      deps,
+    })
+    assert.match(freshPlan.prompt, /built-in `ask_question` tool/)
+
+    const replyOpts = opts(askTurn('{"answers":[{"id":"q1","selected":["桌面常驻"]}]}'), { sessionId: 'sess-bound' as never, tools: routingTools as never })
+    const replyCtx = resolveCallContext({ options: replyOpts, cfg, bin: 'agy', warnOnce: () => {} })
+    const replyPlan = await buildPromptPlan({
+      bridgeServer: 'dsh-tools-9999',
+      routingTools: routingTools as never,
+      options: replyOpts,
+      cfg, ctx: replyCtx, policy: purposePolicy(replyCtx),
+      account: { id: 'acc1', dir: work } as never, model: 'gemini-4-neon', activeModel: 'gemini-4-neon',
+      deps,
+    })
+    assert.equal(replyPlan.prompt.startsWith('Q1: 宿主架构？你倾向哪种？\nA1: 桌面常驻'), true, replyPlan.prompt)
+    assert.equal(replyPlan.prompt.includes('For this DSH session'), false, replyPlan.prompt)
+    assert.equal(replyPlan.prompt.includes('Native AGY subagent tools'), false, replyPlan.prompt)
+  } finally {
+    rmSync(work, { recursive: true, force: true })
+  }
+})
