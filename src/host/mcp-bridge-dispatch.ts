@@ -4,8 +4,6 @@
 // `PTC_RUNTIME_CONFLICT` backoff, and deferred tool activation in one place.
 import { randomUUID } from 'node:crypto'
 import type { ServerResponse } from 'node:http'
-import type { ImageReader } from '../common/media-types.ts'
-export type { ImageReader }
 import { bridgeExecutePayload, type BridgeExecutePayload } from './bridge-execute-payload.ts'
 import { isStepDisposed, type BridgeStep } from './bridge-steps.ts'
 import {
@@ -18,6 +16,7 @@ import {
   abortableSleep,
   DEFAULT_PTC_CONFLICT_RETRY_DELAYS_MS,
   extractBridgeContentBlocks,
+  type BridgeImageReader,
   hostToolSchemas,
   type PtcToolsServiceView,
   isPtcCollapsedSchemas,
@@ -49,8 +48,8 @@ export interface BridgeCallDispatchInput {
   resolveBoundStep?: () => BridgeStep | undefined
   callRebindWaitMs: number
   ptcConflictRetryDelaysMs?: readonly number[]
-  readImage?: ImageReader
   audit: (outcome: string) => void
+  readImage?: BridgeImageReader
 }
 
 /** Best-effort extraction of readable text from an execution result. */
@@ -97,7 +96,7 @@ function stillAdmitted(step: BridgeStep | undefined, svc: DispatchToolsService, 
 export async function executeBridgeToolCall(
   opts: BridgeCallDispatchInput,
 ): Promise<{ status: number; body: Record<string, unknown> }> {
-  const { svc, dshName, args, callId, agent, isPtc, allows, res, clientSignal, toolChanges, resolveBoundStep, callRebindWaitMs, readImage, audit } = opts
+  const { svc, dshName, args, callId, agent, isPtc, allows, res, clientSignal, toolChanges, resolveBoundStep, callRebindWaitMs, audit, readImage } = opts
   const conflictDelays = opts.ptcConflictRetryDelaysMs ?? DEFAULT_PTC_CONFLICT_RETRY_DELAYS_MS
   let step = opts.initialStep
 

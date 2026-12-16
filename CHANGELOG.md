@@ -1,5 +1,105 @@
 # Changelog
 
+## 0.6.173 (2026-12-16)
+
+### English
+
+- **Fix(provider): report accurate compaction-card `afterTokens` (issue #373).** `afterTokens` now combines a CJK-aware prompt token estimate (ASCII ~3.5 chars/token, non-ASCII ~1 token per UTF-16 unit) with the fixed context overhead measured on the previous confirmed turn (`lastInputTokens − estimated prompt`: agy system prompt, built-in tools and DSH MCP schemas), persisted on the binding across success/failure/interim writes. Prompts with CJK text no longer read as artificially tiny after compaction, and the card now tracks the real post-compaction context size instead of only the user prompt. Assistant prose quoting fenced `<compacted-summary>` examples is also excluded from compaction-artifact detection (building on v0.6.172's tool-result and keyword exclusions).
+
+### 中文
+
+- **修复(provider)：让压缩卡片的 `afterTokens` 反映真实上下文规模（issue #373）。** `afterTokens` 现在由 CJK 感知的 prompt token 估算（ASCII 约 3.5 字符/token，非 ASCII 每个 UTF-16 码元约 1 token）加上上一确认回合实测的固定上下文开销（`lastInputTokens − 估算 prompt`：agy 系统提示、内置工具与 DSH MCP tool schemas）组成，并随绑定在成功/失败/early binding 写入间保留。含中文的 prompt 不再被严重低估，卡片也能反映压缩后的真实上下文大小而不只是用户问题。同时排除助手正文中 fenced code block 引用的 `<compacted-summary>` 示例（在 v0.6.172 排除工具结果与关键词提及的基础上）。
+
+## 0.6.172 (2026-12-16)
+
+### English
+
+- **Fix(provider,acp): eliminate false compaction loops triggered by `read_file` on `context-transfer` digests and in-place tool pruning.** `compactionSurface()` and `hasCompactionArtifact()` now ignore `tool` / `tool-result` messages when identifying `<compacted-summary>` or `compact-checkpoint` artifacts (while still counting their characters toward surface-shrink detection), and `buildDigest()` / `buildCompactionPrompt()` neutralize historical `<compacted-summary>` tags into `[compacted-summary]`. In-place `compaction/prune` shrinks no longer re-scrape stale checkpoint summaries or report synthetic `items=1` drops, and `persistInterimAcpBinding()` preserves `lastSurfaceChars` and `lastCompactionKey`.
+- **Fix(provider,host,acp): preserve earlier unresolved requests during mid-turn (`next-step`) steers.** When a user sends follow-up message(s) while the current turn is still executing tool steps (`binding.interrupted !== true` and no completed non-tool-call assistant reply in between), `acquireSessionOwnership()` now supersedes the in-flight run without setting `binding.interrupted = true`, injects `MID_TURN_STEER_NOTICE` instead of the `"do not continue"` `INTERRUPTION_NOTICE`, and `buildChatPromptText()` carries all unresolved human messages in the turn together. Fresh ACP sessions also seed their interim `lastMessageCount` and surface watermarks from `input.messages` on first output instead of `0`, preventing mid-turn steers from re-packing prior turns into a `foreign` `[CURRENT REQUEST — answer this and only this]` wrapper. Manual Stops and full-task replacements retain the existing `INTERRUPTION_NOTICE` isolation.
+
+### 中文
+
+- **修复(provider,acp)：消除读取 `context-transfer` 与工具结果原地剪枝导致的假压缩循环。** `compactionSurface()` 与 `hasCompactionArtifact()` 在识别 `<compacted-summary>` / `compact-checkpoint` 时严格排除 `tool` / `tool-result` 消息（字符总长仍计入表面收缩检测），`buildDigest()` 与 `buildCompactionPrompt()` 也会将历史摘要标签中性化为 `[compacted-summary]`；纯 `compaction/prune` 原地裁剪不再回溯抓取旧检查点摘要或显示虚假 `items=1`；`persistInterimAcpBinding()` 同步保留 `lastSurfaceChars` 与 `lastCompactionKey`。
+- **修复(provider,host,acp)：在同回合插话（`next-step` steer）时保留本回合前面未答完的用户消息。** 当同一回合仍在执行工具步骤期间用户追加插话（`binding.interrupted !== true` 且中间没有完成的非 `tool-call` 助手回复），`acquireSessionOwnership()` 会先通过 `ActiveRunTracker.supersede()` 标记旧进程已被替代而不写入 `interrupted: true`，注入 `MID_TURN_STEER_NOTICE` 替代要求放弃旧任务的 `INTERRUPTION_NOTICE`，并由 `buildChatPromptText()` 将本回合所有未解决的用户消息一并送达模型；新建 ACP 会话首帧落盘临时绑定时按初始 `input.messages` 初始化水位而非 `0`，避免插话把前序轮次重新打成 `foreign` 摘要并用 `[CURRENT REQUEST — answer this and only this]` 屏蔽前问。手动点 Stop 或整段换任务仍保留原有 `INTERRUPTION_NOTICE` 隔离。
+
+## 0.6.171 (2026-12-15)
+
+### English
+
+- **Fix(acp,host): harden session/PTC serializers, identity gate and process lifecycle.** Aborting a queued session claim or `run_code` waiter no longer removes the queue head while the active holder is still running, so per-session `session/resume` and per-runtime PTC calls stay mutually exclusive. The ACP identity gate re-reads the process log on every session and the shared probe no longer latches a verdict after an aborted/inconclusive probe. `AcpProcess.close()` now keeps the child until its close event (a late request fails instead of respawning a child the old close handler would wipe) and spawn errors emit `exit` only once.
+- **Fix(background): make long one-shot schedule timers safe and bound watcher state.** Delays above the 32-bit `setTimeout` ceiling are re-armed in chunks until the real deadline, `DurationSeconds` is clamped to 366 days, and per-session dedup collections plus idle session bookkeeping are bounded. TTL documentation now distinguishes task/ACP watches from one-shot schedule timers.
+- **Fix(client): keep streaming, decision cards, composer retries and lightbox lifecycle consistent.** The shared MutationObserver observes `characterData` (text-node streaming updates trigger the debounced scanners), inline `[1]…` conversion skips React-owned paragraphs so reconciliation is never corrupted, failed auto-submit rolls back its own composer payload, orphan legacy decision cards are removed when their list disappears or becomes an ask-list, and the lightbox acquires overlay suspension and closes on plugin dispose.
+- **Fix(translation,quota,credentials): align failure handling with the pool policy.** The warm translation worker skips `gemini_api_key` mode and returns `null` without an eligible OAuth account so the adapter waterfall can use credits/keys; model-scoped 429s cool only that model, validation-required and authoritative OAuth failures quarantine immediately. Cached OpenAI quota rows are cleared only by complete/authoritative CLI or REST snapshots, and transient primary-identity verification failures surface as retryable network errors instead of marking healthy accounts `authRequired`.
+- **Fix(client,host): normalize Windows hybrid `</D:/...>` Markdown links and images (issue #369).** The streaming normalizer now strips leading slashes before Windows drive letters for both `[label](...)` and `![alt](...)`, preserving CommonMark angle brackets and spaces. Client path normalization also drops leading slashes before drives without requiring `file://`, and failed-image alt spans accept angle-bracketed destinations and DSH 0.3's localized `<failed label> · <alt>` fallback text so local preview cards recover on Windows.
+- **Perf(media): non-blocking FFmpeg/VideoToolbox discovery and safer transcode fallback (PR #342, thanks @bslab-cn).** Media compatibility discovery no longer blocks the host event loop: binary/VideoToolbox probes are async, shared via cached promises with a generation guard, and fall back to line-anchored `ffmpeg -i` parsing when `ffprobe` is missing. macOS tries `h264_videotoolbox` first, then retries `libx264` with a distinct temp path and one shared deadline budget; timed-out children escalate `SIGTERM` → `SIGKILL` and settle only after exit, with exception-safe temp cleanup. Windows WinGet scan errors fall back to `C:\ffmpeg\bin`, and POSIX-only timeout tests are portable.
+- **Docs/spec:** register `/agy quota-poll`, fix documented `/agy config …` command spellings, and align `translateEffort` default, model lineup, startup probe, wakeup/TTL and scoped-process-cap wording with the implementation; README no longer advertises DSH PTC `run_code` bridging.
+- **Fix(client): harden streamed ask-lists, decision chips and question-card submission (PR #339, thanks @dawangjiaowolaixunshan-dot).** Scans are scoped to conversation Markdown, mixed lists no longer trigger infinite refreshes, multi-select hints stop at question boundaries, removed/degraded options reconcile selection state, and collapsed lists tear down stale bars/listeners. Composer submission now requires observable send evidence instead of treating disabled/disconnected inputs as success. Question cards prune stale streamed/cache selections, preserve textless inline content, and keep timers/listeners bounded. Tests and `.spec/client-scanner.md` are updated.
+
+### 中文
+
+- **修复(acp,host)：加固会话/PTC 序列化、身份门与进程生命周期。** 排队中的 session claim 或 `run_code` 等待者取消时不再删除仍被当前持有者使用的队列头，保证同一 ACP 会话的 `session/resume` 与同一 PTC runtime 的调用互斥。ACP 身份门每次都会重读进程日志，共享探针不会在取消或无法取证的探测后永久放行。`AcpProcess.close()` 保留子进程直到 close 事件（迟到请求直接失败而非重生一个随后会被旧 close 回调清空的新子进程），spawn 错误只发出一次 `exit`。
+- **修复(background)：让超长一次性 schedule 定时器安全并约束 watcher 状态。** 超过 32 位 `setTimeout` 上限的延迟分段重排到真实截止时间，`DurationSeconds` 上限 366 天，每会话去重集合与空闲会话簿记均有上界；TTL 文档区分任务/ACP 观察与一次性 schedule 定时器。
+- **修复(client)：保持流式扫描、决策卡片、composer 重试与 Lightbox 生命周期一致。** 共享 MutationObserver 观察 `characterData`（文本节点流式更新也会触发去抖扫描），行内 `[1]…` 转换跳过 React 拥有的段落避免破坏 reconciliation，自动提交失败会回滚自己写入的 composer 内容，legacy 决策卡片在列表消失或转为 ask-list 后被清理，Lightbox 打开时挂起扫描器并在插件卸载时立即关闭。
+- **修复(translation,quota,credentials)：让失败处理与号池策略一致。** 常驻翻译 worker 在 `gemini_api_key` 模式跳过，无可用 OAuth 账号时返回 `null` 交给 adapter 的 credits/key 瀑布流；模型级 429 只冷却该模型，validation-required 与权威 OAuth 失败立即隔离。缓存的 OpenAI 配额行只被完整且权威的 CLI/REST 快照清除；主账号身份在线核验的瞬时网络失败抛可重试网络错误，不再把健康账号标成 `authRequired`。
+- **修复(client,host)：规范化 Windows 混合写法 `</D:/...>` 的 Markdown 链接与图片（issue #369）。** 流式归一化现在会同时处理 `[label](...)` 与 `![alt](...)`，去掉盘符前的冗余斜杠并保留 CommonMark 尖括号与其中空格；客户端路径归一化无需 `file://` 也会去掉盘符前导斜杠；图片失败回退占位符支持尖括号目标路径与 DSH 0.3 的本地化「`<失败标签> · <alt>`」文本，恢复 Windows 本地预览卡片。
+- **性能(media)：非阻塞的 FFmpeg/VideoToolbox 探测与更安全的转码回退（PR #342，感谢 @bslab-cn）。** 媒体兼容探测不再阻塞宿主事件循环：二进制与 VideoToolbox 探测改为异步，共享 Promise 缓存并带代数失效保护，缺少 `ffprobe` 时回退到行锚定的 `ffmpeg -i` 解析。macOS 优先 `h264_videotoolbox`，失败时使用独立临时路径与共享总超时预算回退 `libx264`；超时子进程 `SIGTERM` → `SIGKILL` 升级并在退出后收尾，临时文件异常安全清理。Windows WinGet 扫描失败回退 `C:\ffmpeg\bin`，POSIX 专用超时测试可在各平台运行。
+- **文档/规格：** 注册 `/agy quota-poll`，修正文档中 `/agy config …` 命令写法，并同步 `translateEffort` 默认值、模型阵容、启动探测、wakeup/TTL 与 scoped 进程上限等说明；README 不再宣传 DSH PTC `run_code` 桥接。
+- **修复(client)：加固流式 ask-list、decision chips 与问题卡片提交（PR #339，感谢 @dawangjiaowolaixunshan-dot）。** 扫描严格限制在对话 Markdown 容器；混合列表不再无限刷新；多选提示在题目边界停止；删除或降级的选项会同步选择状态；列表坍塌会清理旧操作栏与监听器。composer 提交现在要求可观察的发送证据，不再把 disabled/disconnected 当作成功。问题卡片会裁剪流式/缓存中的陈旧选择，保留无文本行内内容，并约束定时器与监听器数量。测试与 `.spec/client-scanner.md` 已同步更新。
+
+## 0.6.170 (2026-12-15)
+
+### English
+
+- **Fix(host): preserve valid workspace paths and fail closed on invalid one-shot cwd values (PR #340, thanks @dawangjiaowolaixunshan-dot).** Explicit `cwd` / configured `workspaceRoot` values are validated as directories before file inlining or spawning. Exact existing paths, including legitimate trailing-space directories on POSIX, are preserved; trimmed fallbacks are attempted only on `ENOENT` / `ENOTDIR`. Missing, regular-file or inaccessible explicit paths no longer silently inherit the DSH host cwd. Slash/BTW resolution falls through stale configured roots to a valid session cwd, and validated directories are physically canonicalized with native `realpath` so spawn cwd and `inlineFiles()` confinement agree on symlink + `..` paths.
+- **Test:** make the cwd regression suite portable on Windows: directory junctions cover symlink escape without requiring Developer Mode, the POSIX-only junction + `..` case is skipped explicitly, and the spawn integration uses a normal Windows directory because CreateProcess rejects trailing-space cwd values.
+
+### 中文
+
+- **修复(宿主)：保留有效工作区路径，并对无效的一次性 cwd 失败关闭（PR #340，感谢 @dawangjiaowolaixunshan-dot）。** 显式 `cwd` / 配置的 `workspaceRoot` 会在文件内联或启动子进程前验证为目录。POSIX 上合法的尾随空格目录保持原样，仅在 `ENOENT` / `ENOTDIR` 时尝试去空格回退。缺失、普通文件或不可访问的显式路径不再静默继承 DSH 宿主 cwd。斜杠命令与 BTW 解析会从过期配置根回退到有效会话 cwd；验证后的目录通过原生 `realpath` 物理规范化，确保 spawn cwd 与 `inlineFiles()` 在 symlink + `..` 路径上的 confinement 一致。
+- **测试：** cwd 回归套件适配 Windows：用目录 junction 覆盖符号链接逃逸且无需 Developer Mode，POSIX 专用的 junction + `..` 用例显式跳过；spawn 集成在 Windows 上使用普通目录，因为 CreateProcess 拒绝尾随空格 cwd。
+
+## 0.6.169 (2026-12-14)
+
+### English
+
+- **Feat(wakeup): enable `backgroundWakeup` by default for consistent cross-turn delivery.** Scheduled timers, detached background tasks, subagents, and persistent ACP updates now wake idle DSH sessions out of the box (still configurable via Settings, `/agy wakeup off`, or `DSH_AGY_BACKGROUND_WAKEUP=0`).
+- **Fix(background,acp): recognize ACP `"Run schedule"` tool calls and preserve long one-shot timers.** Unified `isScheduleToolName()` across ACP turn release, background extraction, watchdog, mirror presenters, and toolview cards so `"Run schedule"` is handled identically to `schedule`; removed the `Math.min(delayMs, ttlMs)` truncation in `BackgroundWakeWatcher` and kept `st.schedules` alive across `pollAll()` sweeps so timers longer than `backgroundWakeupTtlMinutes` fire at their full delay.
+- **Fix(background,host): prevent non-human continuations from clearing timers and retry transient `resolveAgent` errors.** Added `isRealHumanTurnStart()` in `prompt-identity.ts` so tool-result continuations and synthetic harness messages no longer trigger `onHumanTurn` to wipe pending timers/watches; added a bounded 250 ms retry when `sessionController.resolveAgent` throws transiently and logged dropped notices if an agent remains unavailable.
+
+### 中文
+
+- **新增(wakeup)：默认开启 `backgroundWakeup` 跨回合后台自动唤醒。** 定时任务到期、后台命令、子代理完成及 ACP 常驻推送默认即可自动唤醒空闲的 DSH 会话（仍可通过设置页、`/agy wakeup off` 或 `DSH_AGY_BACKGROUND_WAKEUP=0` 关闭）。
+- **修复(background,acp)：统一识别 ACP 的 `"Run schedule"` 标题并保留长一次性定时器完整延时。** 抽出共享 `isScheduleToolName()` 覆盖 ACP 回合释放、信号提取、看门狗、工具卡镜像与前端视图，使 `"Run schedule"` 与 `schedule` 行为一致；移除 `BackgroundWakeWatcher` 中 `Math.min(delayMs, ttlMs)` 截断并在 `pollAll()` 保活未到期 `st.schedules`，确保超过 `backgroundWakeupTtlMinutes` 的定时不会提前误触发。
+- **修复(background,host)：避免非人类续跑消息误清定时器，并为 `resolveAgent` 增加瞬时异常重试。** 新增 `isRealHumanTurnStart()` 排除工具结果续跑与宿主合成消息对 `onHumanTurn` 的误触发；在 `sessionController.resolveAgent` 瞬时抛错时自动 250 ms 重试一次，并在会话仍不可用导致丢弃待发通知时记录日志。
+
+## 0.6.168 (2026-12-14)
+
+### English
+
+- **Fix(MCP): bound `read_image` attachment reads end to end.** The bridge now skips known-oversized refs before I/O, caps candidate attachment reads at 16, and never retains rejected buffers in the per-call cache. The disk fallback uses asynchronous `stat`/`readFile` with a 20 MiB cap instead of blocking the host with `readFileSync`.
+- **Fix(client): cap lightbox clipboard rasterization at 32 megapixels.** Large decoded images no longer allocate unbounded canvases; PNGs fall back to raw fetch pass-through, while unsupported oversized conversions fail explicitly.
+- **Fix(client): `enhanceMediaLinks=false` now disables already-bound image/video/file/audio handlers.** Existing enhanced links honor the live opt-out instead of continuing to intercept clicks until reload.
+- **Docs:** align the MCP configuration guide with DSH 0.3 PTC behavior: raw `run_code` is intentionally hidden and rejected; use the native preset for individual DSH tools.
+- **Test:** isolate the low-quota image CLI test from the developer's real `DSH_HOME`.
+
+### 中文
+
+- **修复(MCP)：端到端限制 `read_image` 附件读取。** 桥接现在在 I/O 前跳过已知超限引用，将候选附件读取限制为 16 次，并确保被拒绝的缓冲区不留在单次调用缓存中。磁盘回退改用异步 `stat`/`readFile` 并设 20 MiB 上限，不再用 `readFileSync` 阻塞宿主。
+- **修复(客户端)：灯箱剪贴板栅格化限制为 32 兆像素。** 大图不再分配无界 canvas；PNG 回退到原始 fetch 透传，无法转换的超限格式明确报错。
+- **修复(客户端)：`enhanceMediaLinks=false` 同时禁用已绑定的图片/视频/文件/音频处理器。** 已增强链接实时遵守关闭开关，不再持续拦截点击直到刷新。
+- **文档：** 统一 MCP 配置指南与 DSH 0.3 PTC 行为：原始 `run_code` 被有意隐藏并拒绝；需要 AGY 单独调用 DSH 工具时使用 native preset。
+- **测试：** 将低额度图片 CLI 测试与开发者真实 `DSH_HOME` 隔离。
+
+## 0.6.167 (2026-12-14)
+
+### English
+
+- **Fix(MCP): forward DSH 0.3 `read_image` attachment content to the model (issue #362).** DSH 0.3 returns image blocks as attachment references (`{ type:'image', attachment:{ attachmentId, mediaType, … } }`) rather than inline base64. The reverse bridge now resolves those references through the host attachment reader, converts them to native MCP `image` blocks, and preserves the accompanying text metadata. Direct content and `additionalContexts` are supported, legacy inline images still pass through, and forwarding is bounded to 8 images / 20 MiB per call with fail-closed text fallback when an image cannot be read.
+
+### 中文
+
+- **修复(MCP)：把 DSH 0.3 `read_image` 的附件图像内容传给模型（issue #362）。** DSH 0.3 的图片块使用附件引用（`{ type:'image', attachment:{ attachmentId, mediaType, … } }`），不再是内联 base64。反向桥现在通过宿主附件读取器解析引用，转换为原生 MCP `image` 块，并保留随附的文本元数据。支持直接 `content` 与 `additionalContexts`，旧版内联图片保持兼容；每次调用最多转发 8 张图片 / 20 MiB，读取失败时失败关闭为文本。
+
 ## 0.6.166 (2026-12-13)
 
 ### English

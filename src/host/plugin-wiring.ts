@@ -353,6 +353,7 @@ export function mountMcpBridgeController(
         const bridge = await startMcpBridge({
           bridgeScript: bridgeScriptPath,
           tools: () => (ctx.get('tools') as ToolsServiceLike | undefined),
+          readImage: ref => services.readSessionImage(ref),
           allowlist: () => getConfig().mcpToolAllowlist,
           scope: () => getConfig().mcpBridgeScope,
           alwaysLoadMaxBytes: () => getConfig().mcpAlwaysLoadMaxBytes,
@@ -360,7 +361,6 @@ export function mountMcpBridgeController(
           lazyMcpTools: createLazyMcpCapability({ version: () => services.status.version, resolveVersion: services.resolveVersion }),
           resolveStep: (token) => services.bridgeSteps.resolve(token),
           ...mcpBridgeUserQuestionsOpts(ctx, { getConfig, resolveAgent: resolveSessionAgent, activeRun: (id) => adapter.activeRun(id) }),
-          readImage: services.readSessionImage,
           log,
         })
         const current = getConfig()
