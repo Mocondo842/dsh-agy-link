@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.6.173f (2026-12-16)
+
+### English
+
+- **Fork(host,acp,bridge): carry local MCP bridge and ACP ask improvements onto v0.6.173.** Keeps DSH shell tools reachable when the host-only scope hides their built-ins, hydrates DSH 0.3 attachment image blocks for bridged tool results under bounded size and count limits, routes ACP ask cards through native `ask_user_question` with long-wait support, and lets the bridge suppress duplicate MCP asks when ACP handles them natively.
+
+### 中文
+
+- **Fork(host,acp,bridge)：在 v0.6.173 之上保留本地 MCP 桥接与 ACP 询问改进。** 在 host-only 范围隐藏内置工具时仍保持 DSH shell 工具可达；在大小与数量限制下为桥接工具结果补齐 DSH 0.3 附件图片块；ACP 询问卡片经原生 `ask_user_question` 路由并支持长等待；ACP 原生处理询问时，桥接层抑制重复的 MCP 询问。
+
 ## 0.6.173 (2026-12-16)
 
 ### English
