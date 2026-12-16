@@ -174,7 +174,7 @@ for (const registry of [true, false]) {
     }
     for (const name of ['agy_ask', 'agy_tool', 'agy_image']) await denied(name)
     scope = 'host-only'
-    await denied('bash')
+    await denied('read')
     scope = 'all'
     allowlist = 'run_code,lookup'
     await denied('read')
@@ -187,12 +187,12 @@ for (const tighten of ['none', 'allowlist', 'scope']) {
     const agent = agentFor('registry-rebind')
     const steps = new BridgeSteps()
     const signal = new AbortController().signal
-    const old = schema('bash')
-    const replacement = schema('bash')
+    const old = schema('read')
+    const replacement = schema('read')
     const enter = (root: typeof old) => {
       const toolStep = { agent, declarations: [root], declares: (d: { name: string }) => d === root }
       steps.capture({ agent, signal, toolStep })
-      return steps.enter(agent, { signal, sessionId: agent.id, tools: [schema('bash')] })!
+      return steps.enter(agent, { signal, sessionId: agent.id, tools: [schema('read')] })!
     }
     let root = old
     const calls: unknown[] = []
@@ -230,12 +230,12 @@ for (const tighten of ['none', 'allowlist', 'scope']) {
     })
     t.after(async () => { lease.close(); await bridge.close() })
     const headers = { authorization: 'Bearer ' + bridge.token, 'x-dsh-route': route }
-    const pending = fetch(bridge.url + '/call', { method: 'POST', headers, body: JSON.stringify({ dshName: 'bash' }) })
+    const pending = fetch(bridge.url + '/call', { method: 'POST', headers, body: JSON.stringify({ dshName: 'read' }) })
     await changedPromise
     const gap = await fetch(bridge.url + '/tools', { headers })
     assert.equal(((await gap.json()) as { reason?: string }).reason, 'no-step-binding')
     assert.equal(calls.length, 0)
-    if (tighten === 'allowlist') allowlist = 'read'
+    if (tighten === 'allowlist') allowlist = 'bash'
     if (tighten === 'scope') scope = 'host-only'
     const next = enter(replacement)
     assert.equal(stale.signal.aborted, true)

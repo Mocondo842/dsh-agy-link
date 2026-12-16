@@ -15,9 +15,21 @@ const BASIC_TOOLS = new Set([
 
 export const INTERNAL_TOOL_NAMES: ReadonlySet<string> = new Set(['agy_ask', 'agy_tool', 'agy_image'])
 
+/**
+ * DSH-owned shell runtimes: `host-only` keeps command execution local because
+ * AGY's built-in `run_command` bypasses the DSH sandbox, workspace policy and
+ * background-job control.
+ */
+export const COMMAND_SHELL_TOOLS: ReadonlySet<string> = new Set(['bash', 'pwsh', 'sh', 'shell'])
+/** Command shells plus the background-job tools that drive them. */
+export const SHELL_TOOLS: ReadonlySet<string> = new Set([
+  ...COMMAND_SHELL_TOOLS, 'job_list', 'job_output', 'job_kill',
+])
+
 export function bridgeAllows(scope: Scope, allowlist: string): (name: string) => boolean {
   const allowed = new Set(allowlist.split(',').map(s => s.trim()).filter(Boolean))
-  return name => !INTERNAL_TOOL_NAMES.has(name) && (scope === 'all' || !BASIC_TOOLS.has(name)) &&
+  return name => !INTERNAL_TOOL_NAMES.has(name) &&
+    (scope === 'all' || !BASIC_TOOLS.has(name) || SHELL_TOOLS.has(name)) &&
     (allowed.size === 0 || allowed.has(name))
 }
 

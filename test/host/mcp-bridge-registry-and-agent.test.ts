@@ -527,7 +527,7 @@ test('host-only filters the live step catalog, direct dispatch and PTC inner too
       execute: async ({ calls, toolSet }) => {
         const call = calls[0]!
         executed.push(call.name)
-        assert.deepEqual([...toolSet!.view(agent).keys()], ['send_message', 'read_ticket'])
+        assert.deepEqual([...toolSet!.view(agent).keys()], ['bash', 'send_message', 'read_ticket'])
         return { results: [{ callId: call.id, result: { text: 'ok' } }] }
       },
     }),
@@ -538,9 +538,11 @@ test('host-only filters the live step catalog, direct dispatch and PTC inner too
   const headers = { authorization: 'Bearer ' + bridge.token, 'x-dsh-route': lease.bind('owner') }
   const list = async () => ((await (await fetch(bridge.url + '/tools', { headers })).json()).tools as {name: string}[]).map(t => t.name)
   const call = (dshName: string) => fetch(bridge.url + '/call', { method: 'POST', headers, body: JSON.stringify({ dshName }) })
-  assert.deepEqual(await list(), ['send_message', 'read_ticket'])
-  assert.equal((await call('bash')).status, 403)
+  assert.deepEqual(await list(), ['bash', 'send_message', 'read_ticket'])
+  assert.equal((await call('read')).status, 403)
   assert.equal((await call('send_message')).status, 200)
+
+  assert.equal((await call('bash')).status, 200, 'host-only keeps the DSH shell tools reachable')
   scope = 'all'
   assert.deepEqual(await list(), names.filter(n => n !== 'agy_ask'))
   scope = 'host-only'
