@@ -360,6 +360,7 @@ export function mountMcpBridgeController(
           lazyMcpTools: createLazyMcpCapability({ version: () => services.status.version, resolveVersion: services.resolveVersion }),
           resolveStep: (token) => services.bridgeSteps.resolve(token),
           ...mcpBridgeUserQuestionsOpts(ctx, { getConfig, resolveAgent: resolveSessionAgent, activeRun: (id) => adapter.activeRun(id) }),
+          readImage: services.readSessionImage,
           log,
         })
         const current = getConfig()

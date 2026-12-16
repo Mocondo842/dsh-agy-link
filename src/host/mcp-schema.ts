@@ -5,6 +5,7 @@
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
+import { normalizeMediaType, type ImageReader, type ImageRefLike } from '../common/media-types.ts'
 import {
   DEFAULT_EAGER_MCP_TOKEN_BUDGET as AGY_MCP_EAGER_TOKEN_BUDGET,
   DEFAULT_MCP_TOKEN_BUDGET as AGY_MCP_SAFE_TOKEN_BUDGET,
@@ -491,26 +492,72 @@ export function prepareMcpTools(
   return prepared
 }
 
+export type McpContentBlock = { type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string }
+/** Maximum raw image size (8 MiB) converted from a DSH attachment into an inline MCP image block. */
+export const MAX_BRIDGE_IMAGE_BYTES = 8 * 1024 * 1024
+
+type RawContentBlock = { type?: unknown; text?: unknown; data?: unknown; mimeType?: unknown; mediaType?: unknown; attachment?: unknown }
+const nonEmpty = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() !== '' ? v.trim() : undefined)
+
+function inlineContentBlock(blk: RawContentBlock): McpContentBlock | null {
+  if (blk.type === 'text' && typeof blk.text === 'string') return { type: 'text', text: blk.text }
+  if (blk.type === 'image' && typeof blk.data === 'string' && blk.data !== '') {
+    const mimeType = nonEmpty(blk.mimeType) ?? nonEmpty(blk.mediaType) ?? 'image/png'
+    return { type: 'image', data: blk.data, mimeType }
+  }
+  return null
+}
+
+async function resolveAttachmentImageBlock(blk: RawContentBlock, readImage: ImageReader, maxBytes: number): Promise<McpContentBlock | null> {
+  if (!blk.attachment || typeof blk.attachment !== 'object') return null
+  const att = blk.attachment as Record<string, unknown>
+  const attachmentId = nonEmpty(att.attachmentId) ?? nonEmpty(att.id)
+  if (!attachmentId && !nonEmpty(att.path)) return null
+  if (typeof att.bytes === 'number' && att.bytes > maxBytes) return null
+  const mimeType = normalizeMediaType(nonEmpty(att.mediaType) ?? nonEmpty(att.mimeType) ?? nonEmpty(blk.mimeType) ?? nonEmpty(blk.mediaType) ?? 'image/png') || 'image/png'
+  const ref: ImageRefLike = { bytes: 0, width: 0, height: 0, ...(att as Partial<ImageRefLike>), attachmentId: attachmentId ?? '', mediaType: mimeType as ImageRefLike['mediaType'] }
+  let bytes: Uint8Array | null = null
+  try { bytes = await readImage(ref) } catch { bytes = null }
+  if (!(bytes instanceof Uint8Array) || bytes.byteLength === 0 || bytes.byteLength > maxBytes) return null
+  return { type: 'image', data: Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('base64'), mimeType }
+}
+
 /** Extract MCP-compatible content blocks (text + image) when a tool returns image blocks. */
-export function extractMcpContentBlocks(
-  result: unknown,
-): Array<{ type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string }> | undefined {
-  if (result === null || result === undefined) return undefined
-  const r = result as { content?: unknown }
-  if (!Array.isArray(r.content)) return undefined
-  const blocks: Array<{ type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string }> = []
+export function extractMcpContentBlocks(result: unknown): McpContentBlock[] | undefined {
+  const raw = (result as { content?: unknown } | null | undefined)?.content
+  if (!Array.isArray(raw)) return undefined
+  const blocks: McpContentBlock[] = []
   let hasImage = false
-  for (const b of r.content) {
+  for (const b of raw) {
     if (!b || typeof b !== 'object') continue
-    const blk = b as { type?: unknown; text?: unknown; data?: unknown; mimeType?: unknown; mediaType?: unknown }
-    if (blk.type === 'text' && typeof blk.text === 'string') {
-      blocks.push({ type: 'text', text: blk.text })
-    } else if (blk.type === 'image' && typeof blk.data === 'string' && blk.data !== '') {
-      const mimeType = typeof blk.mimeType === 'string' && blk.mimeType !== ''
-        ? blk.mimeType
-        : (typeof blk.mediaType === 'string' && blk.mediaType !== '' ? blk.mediaType : 'image/png')
-      blocks.push({ type: 'image', data: blk.data, mimeType })
-      hasImage = true
+    const block = inlineContentBlock(b as RawContentBlock)
+    if (!block) continue
+    blocks.push(block)
+    if (block.type === 'image') hasImage = true
+  }
+  return hasImage ? blocks : undefined
+}
+
+/** Hydrate DSH `{ type: 'image', attachment }` blocks via `readImage` alongside inline image/text blocks. */
+export async function resolveMcpContentBlocks(
+  result: unknown,
+  readImage?: ImageReader,
+  maxImageBytes = MAX_BRIDGE_IMAGE_BYTES,
+): Promise<McpContentBlock[] | undefined> {
+  const raw = (result as { content?: unknown } | null | undefined)?.content
+  if (!Array.isArray(raw)) return undefined
+  const blocks: McpContentBlock[] = []
+  let hasImage = false
+  for (const b of raw) {
+    if (!b || typeof b !== 'object') continue
+    const blk = b as RawContentBlock
+    const inline = inlineContentBlock(blk)
+    if (inline) {
+      blocks.push(inline)
+      if (inline.type === 'image') hasImage = true
+    } else if (blk.type === 'image' && blk.attachment && readImage) {
+      const img = await resolveAttachmentImageBlock(blk, readImage, maxImageBytes)
+      if (img) { blocks.push(img); hasImage = true }
     }
   }
   return hasImage ? blocks : undefined

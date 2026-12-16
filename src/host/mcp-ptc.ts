@@ -1,7 +1,8 @@
 // PTC entry selection and dispatch for the reverse MCP bridge. Legacy DSH
 // exposes bindings through a filtered toolSet. Registry-based DSH exposes
 // run_code alone and authorizes its nested calls against the captured step.
-import { extractMcpContentBlocks } from './mcp-schema.ts'
+import type { ImageReader } from '../common/media-types.ts'
+import { resolveMcpContentBlocks, type McpContentBlock } from './mcp-schema.ts'
 
 export type PtcStepSchemas = Array<{ name: string; description: string; parameters: Record<string, unknown>; _meta?: Record<string, unknown> }>
 
@@ -229,15 +230,16 @@ export function resolveBridgeCallTarget(
   }
 }
 
-export function extractBridgeContentBlocks(
+export async function extractBridgeContentBlocks(
   settled: unknown,
-): Array<{ type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string }> | undefined {
-  const direct = extractMcpContentBlocks(settled)
+  readImage?: ImageReader,
+): Promise<McpContentBlock[] | undefined> {
+  const direct = await resolveMcpContentBlocks(settled, readImage)
   if (direct) return direct
   const extras = (settled as { additionalContexts?: unknown } | null | undefined)?.additionalContexts
   if (!Array.isArray(extras)) return undefined
   for (const ctxMsg of extras) {
-    const blocks = extractMcpContentBlocks(ctxMsg)
+    const blocks = await resolveMcpContentBlocks(ctxMsg, readImage)
     if (blocks) return blocks
   }
   return undefined

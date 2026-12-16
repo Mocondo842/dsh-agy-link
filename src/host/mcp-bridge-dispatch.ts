@@ -4,6 +4,8 @@
 // `PTC_RUNTIME_CONFLICT` backoff, and deferred tool activation in one place.
 import { randomUUID } from 'node:crypto'
 import type { ServerResponse } from 'node:http'
+import type { ImageReader } from '../common/media-types.ts'
+export type { ImageReader }
 import { bridgeExecutePayload, type BridgeExecutePayload } from './bridge-execute-payload.ts'
 import { isStepDisposed, type BridgeStep } from './bridge-steps.ts'
 import {
@@ -47,6 +49,7 @@ export interface BridgeCallDispatchInput {
   resolveBoundStep?: () => BridgeStep | undefined
   callRebindWaitMs: number
   ptcConflictRetryDelaysMs?: readonly number[]
+  readImage?: ImageReader
   audit: (outcome: string) => void
 }
 
@@ -94,7 +97,7 @@ function stillAdmitted(step: BridgeStep | undefined, svc: DispatchToolsService, 
 export async function executeBridgeToolCall(
   opts: BridgeCallDispatchInput,
 ): Promise<{ status: number; body: Record<string, unknown> }> {
-  const { svc, dshName, args, callId, agent, isPtc, allows, res, clientSignal, toolChanges, resolveBoundStep, callRebindWaitMs, audit } = opts
+  const { svc, dshName, args, callId, agent, isPtc, allows, res, clientSignal, toolChanges, resolveBoundStep, callRebindWaitMs, readImage, audit } = opts
   const conflictDelays = opts.ptcConflictRetryDelaysMs ?? DEFAULT_PTC_CONFLICT_RETRY_DELAYS_MS
   let step = opts.initialStep
 
@@ -241,7 +244,7 @@ export async function executeBridgeToolCall(
         return { status: 422, body: { ok: false, error: retryErr } }
       }
       audit('deferred-retried caller=' + (agent === undefined ? 'none' : 'agent'))
-      const rawContent = extractBridgeContentBlocks(retried.settled)
+      const rawContent = await extractBridgeContentBlocks(retried.settled, readImage)
       const annotated = annotateDeferredRetry(resultText(retried.settled), rawContent, dshName)
       return {
         status: 200,
@@ -258,7 +261,7 @@ export async function executeBridgeToolCall(
   }
 
   audit('ok caller=' + (agent === undefined ? 'none' : 'agent'))
-  const content = extractBridgeContentBlocks(first.settled)
+  const content = await extractBridgeContentBlocks(first.settled, readImage)
   return {
     status: 200,
     body: {

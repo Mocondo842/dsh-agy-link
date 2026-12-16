@@ -555,6 +555,38 @@ test('host-only filters the live step catalog, direct dispatch and PTC inner too
   allowlist = 'send_message'
   assert.deepEqual(await list(), [])
   assert.equal((await call('run_code')).status, 403)
-  assert.deepEqual(executed, ['send_message', 'run_code'])
+  assert.deepEqual(executed, ['send_message', 'bash', 'run_code'])
   ptc.close()
+})
+
+test('bridge /call hydrates CUA { type: "image", attachment } blocks via readImage and degrades on null', async (t) => {
+  const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47])
+  let attId = 'cua-shot-1'
+  const bridge = await startMcpBridge({
+    bridgeScript: BRIDGE_SCRIPT, allowlist: () => '',
+    readImage: async (ref) => (ref.attachmentId === 'cua-shot-1' ? png : null),
+    tools: () => ({
+      schemas: () => [{ name: 'cua_driver_native__screenshot', description: 'take screenshot', parameters: {} }],
+      execute: async ({ calls }) => ({
+        results: [{
+          callId: calls[0]!.id,
+          result: {
+            content: [
+              { type: 'text', text: 'Captured' },
+              { type: 'image', attachment: { attachmentId: attId, mediaType: 'image/png', bytes: 4, width: 1, height: 1 } },
+            ],
+          },
+        }],
+      }),
+    }),
+  })
+  t.after(() => bridge.close())
+  const headers = { authorization: 'Bearer ' + bridge.token, 'content-type': 'application/json' }
+  const call = async () => (await fetch(bridge.url + '/call', { method: 'POST', headers, body: JSON.stringify({ dshName: 'cua_driver_native__screenshot' }) })).json()
+  assert.deepEqual(await call(), {
+    ok: true, text: 'Captured',
+    content: [{ type: 'text', text: 'Captured' }, { type: 'image', data: Buffer.from(png).toString('base64'), mimeType: 'image/png' }],
+  })
+  attId = 'missing-shot'
+  assert.deepEqual(await call(), { ok: true, text: 'Captured' })
 })
