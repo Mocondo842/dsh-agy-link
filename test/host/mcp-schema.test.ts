@@ -10,7 +10,6 @@ import {
   extractMcpContentBlocks,
   findArraysMissingItems,
   prepareMcpTools,
-  resolveMcpContentBlocks,
   sanitizeMcpSchema,
   sanitizeRe2Pattern,
   type McpToolDef,
@@ -335,54 +334,6 @@ describe('Slice 4: Reverse MCP Bridge 4x hardening', () => {
       { type: 'text', text: 'Screenshot captured' },
       { type: 'image', data: 'iVBORw0KGgo=', mimeType: 'image/png' },
     ])
-  })
-
-  it('hydrates { type: "image", attachment } blocks via readImage and degrades safely on failure or oversize', async () => {
-    const pngBytes = Uint8Array.from([0x89, 0x50, 0x4e, 0x47])
-    const jpgBytes = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0])
-    const seenIds: string[] = []
-    const readImage = async (ref: { attachmentId: string }) => {
-      seenIds.push(ref.attachmentId)
-      if (ref.attachmentId === 'att-png') return pngBytes
-      if (ref.attachmentId === 'att-jpg') return jpgBytes
-      if (ref.attachmentId === 'att-big') return new Uint8Array(64)
-      if (ref.attachmentId === 'att-throw') throw new Error('disk offline')
-      return null
-    }
-
-    const hydrated = await resolveMcpContentBlocks({
-      content: [
-        { type: 'text', text: 'Desktop screenshot' },
-        { type: 'image', attachment: { attachmentId: 'att-png', mediaType: 'image/png', bytes: 4, width: 100, height: 100 } },
-        { type: 'image', attachment: { attachmentId: 'att-jpg', mimeType: 'image/jpeg' } },
-      ],
-    }, readImage)
-    assert.deepEqual(seenIds, ['att-png', 'att-jpg'])
-    assert.deepEqual(hydrated, [
-      { type: 'text', text: 'Desktop screenshot' },
-      { type: 'image', data: Buffer.from(pngBytes).toString('base64'), mimeType: 'image/png' },
-      { type: 'image', data: Buffer.from(jpgBytes).toString('base64'), mimeType: 'image/jpeg' },
-    ])
-
-    const defaultMime = await resolveMcpContentBlocks({
-      content: [{ type: 'image', attachment: { attachmentId: 'att-png' } }],
-    }, readImage)
-    assert.deepEqual(defaultMime, [
-      { type: 'image', data: Buffer.from(pngBytes).toString('base64'), mimeType: 'image/png' },
-    ])
-
-    // Inline data & pure text remain 100% compatible without readImage.
-    assert.equal(await resolveMcpContentBlocks({ content: [{ type: 'text', text: 'plain' }] }), undefined)
-    assert.deepEqual(await resolveMcpContentBlocks({ content: [{ type: 'image', data: 'AQID', mimeType: 'image/webp' }] }), [
-      { type: 'image', data: 'AQID', mimeType: 'image/webp' },
-    ])
-
-    // Missing reader, null read, thrown error, and oversize all degrade to undefined without crashing.
-    assert.equal(await resolveMcpContentBlocks({ content: [{ type: 'image', attachment: { attachmentId: 'att-png' } }] }), undefined)
-    assert.equal(await resolveMcpContentBlocks({ content: [{ type: 'text', text: 'fallback' }, { type: 'image', attachment: { attachmentId: 'att-missing' } }] }, readImage), undefined)
-    assert.equal(await resolveMcpContentBlocks({ content: [{ type: 'text', text: 'fallback' }, { type: 'image', attachment: { attachmentId: 'att-throw' } }] }, readImage), undefined)
-    assert.equal(await resolveMcpContentBlocks({ content: [{ type: 'image', attachment: { attachmentId: 'att-png', bytes: 32 } }] }, readImage, 16), undefined)
-    assert.equal(await resolveMcpContentBlocks({ content: [{ type: 'image', attachment: { attachmentId: 'att-big' } }] }, readImage, 16), undefined)
   })
 })
 

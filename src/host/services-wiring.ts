@@ -14,8 +14,10 @@ import type { TranslationSessionLike } from '../features/translation/types.ts'
 import { TranslationWorkerPool } from '../features/translation/worker.ts'
 import { createPoolQuotaHooks } from '../provider/quota-failover.ts'
 import { supportsSshIsolation } from '../runtime/agy/env.ts'
+import type { PtcToolsServiceView } from './mcp-ptc.ts'
 import { ownsNativeSubagentApproval } from './acp-mcp-approval.ts'
 import { AcpMcpSessionCaches } from './acp-mcp-session-cache.ts'
+import type { GeminiAppBridge } from '../provider/adapter-contract.ts'
 import { AgyAdapter } from './adapter.ts'
 import { DEFAULT_BRIDGE_READY_TIMEOUT_MS } from './bridge-ready.ts'
 import { enterHostStep, type BridgeSteps } from './bridge-steps.ts'
@@ -35,7 +37,8 @@ import {
 import type { GeminiKeyPoolManager } from './gemini-key-pool.ts'
 import { createBtwServiceForHost, runTranslationStream } from './host-aux-runners.ts'
 import { ImageService, runViaAdapter } from './image.ts'
-import { acpMcpServer, agyMcpConfigPath, mcpServerKey, type BridgeRegistryState } from './mcp-bridge.ts'
+import { agyMcpConfigPath, mcpServerKey, type BridgeRegistryState } from './mcp-bridge.ts'
+import { acpSessionServer, acpTurnOwner, bindAcpTurn, sealAcpTurn } from './acp-session-route.ts'
 import type { ModelCatalog } from './models.ts'
 import type { StreamJsonParser } from './parser.ts'
 import type { AccountPoolManager } from './pool.ts'
@@ -164,9 +167,52 @@ export function reinstallAccountCredentialSlot(opts: {
   return ok
 }
 
+function runAcpAttemptForHost(
+  ctx: Context,
+  deps: {
+    getConfig: () => PluginConfig
+    catalog: ModelCatalog
+    acpPool: AcpSessionPool
+    bridgeState: BridgeRegistryState
+    bridgeSteps: BridgeSteps
+    acpMcpCaches: AcpMcpSessionCaches
+  },
+  attemptDeps: Parameters<typeof runAcpAttempt>[1],
+  attemptInput: Parameters<typeof runAcpAttempt>[2],
+  slot: Parameters<typeof runAcpAttempt>[3],
+) {
+  const { getConfig, catalog, acpPool, bridgeState, bridgeSteps, acpMcpCaches } = deps
+  const bridge = bridgeState.bridge
+  const route = attemptInput.bridgeRoute
+  const owner = bridge && route ? acpTurnOwner(bridge, route, attemptInput.bridgeTurn) : undefined
+  const server = attemptInput.cfg.mcpConfigScope === 'acp' && bridge && route
+    ? acpSessionServer(bridge, attemptInput.sessionKey, owner) : undefined
+  const trackFile = (env: NodeJS.ProcessEnv): string => {
+    const file = agyMcpConfigPath('', env)
+    const files = bridgeState.acpToolCacheFiles ??= new Set()
+    files.add(file)
+    return file
+  }
+  return runAcpAttempt(acpPool, {
+    ...attemptDeps,
+    ...(server && bridge && owner && route ? { bindBridgeRoute: bindAcpTurn(bridge, owner, route, () => bridgeState.bridge === bridge) } : {}),
+    onAcpModels: (models, accId) => catalog.ingestAcpModels(models, accId),
+    requestApproval: (req) => requestDshApproval(ctx, req),
+    ...(server && bridge && route ? { hostOwnsMcpApproval: (name: string) =>
+      bridgeState.bridge === bridge && !!owner?.valid?.() && ownsNativeSubagentApproval(
+        getConfig(), bridgeSteps.resolve(route), attemptInput.sessionKey, server.name, name, ctx.get('tools') as PtcToolsServiceView | undefined,
+      ),
+    } : {}),
+  }, attemptInput, slot, server ? [server] : undefined,
+    server ? (proc, sid, env) => acpMcpCaches.track(proc, sid, trackFile(env), server.name) : undefined,
+    server ? (env) => acpMcpCaches.hold(trackFile(env), server.name) : undefined,
+  )
+}
+
 export function createAgyAdapterForHost(opts: {
   ctx: Context
   getConfig: () => PluginConfig
+  geminiAppBridge?: () => GeminiAppBridge | undefined
   bin: () => string | null
   version: () => string | null
   resolveVersion: () => Promise<string | null>
@@ -209,7 +255,10 @@ export function createAgyAdapterForHost(opts: {
       const bridge = bridgeState.bridge
       if (!bridge) return undefined
       const sessionId = getConfig().mcpConfigScope === 'acp' && options.sessionId ? String(options.sessionId) : undefined
-      return enterHostStep(ctx, bridgeSteps, options, mcpServerKey(bridge.port, sessionId), route => bridge.noteToolsChanged(route))
+      const lease = enterHostStep(ctx, bridgeSteps, options, mcpServerKey(bridge.port, sessionId), route => bridge.noteToolsChanged(route))
+      if (!sessionId || !lease) return lease
+      let route: string
+      return { ...lease, bind: key => (route = lease.bind(key)), sealTurn: () => sealAcpTurn(bridge, route, lease.owner()) }
     },
     waitForBridgeReady: async (signal) => {
       const gate = bridgeState.ready
@@ -222,6 +271,7 @@ export function createAgyAdapterForHost(opts: {
     bindBridgeRoute: (processRoute, stepRoute) => bridgeState.bridge?.bindProcessRoute(processRoute, stepRoute) ?? (() => {}),
     getAskBridge: () => (askBridgeState.server ? { url: askBridgeState.server.url, token: askBridgeState.server.token } : null),
     getConfig, catalog, store: opts.store, pool, geminiKeys: opts.geminiKeys, routingBus: opts.routingBus, bin: opts.bin,
+    ...(opts.geminiAppBridge === undefined ? {} : { geminiAppBridge: opts.geminiAppBridge }),
     acquire: (signal) => opts.semaphore.acquire(signal),
     log, runs: opts.runs,
     isMirrorToolAvailable: opts.isMirrorToolAvailable,
@@ -246,27 +296,9 @@ export function createAgyAdapterForHost(opts: {
     onRun: opts.onRun,
     onParser: opts.onParser,
     readImage: (ref) => readSessionImage(ctx, dshHome(), ref),
-    runAcp: (attemptDeps, attemptInput, slot) => {
-      const bridge = bridgeState.bridge
-      const route = attemptInput.bridgeRoute
-      const server = attemptInput.cfg.mcpConfigScope === 'acp' && bridge && route && bridgeSteps.resolve(route)
-        ? acpMcpServer(bridge, route, mcpServerKey(bridge.port, attemptInput.sessionKey)) : undefined
-      return runAcpAttempt(acpPool, {
-        ...attemptDeps,
-        onAcpModels: (models, accId) => catalog.ingestAcpModels(models, accId),
-        requestApproval: (req) => requestDshApproval(ctx, req),
-        ...(server && bridge && route ? { hostOwnsMcpApproval: (name: string) =>
-          bridgeState.bridge === bridge && ownsNativeSubagentApproval(
-            getConfig(), bridgeSteps.resolve(route), attemptInput.sessionKey, server.name, name,
-          ),
-        } : {}),
-      }, attemptInput, slot, server ? [server] : undefined, server ? (proc, sid, env) => {
-        const file = agyMcpConfigPath('', env)
-        const files = bridgeState.acpToolCacheFiles ??= new Set()
-        files.add(file)
-        acpMcpCaches.track(proc, sid, file, server.name)
-      } : undefined)
-    },
+    runAcp: (attemptDeps, attemptInput, slot) => runAcpAttemptForHost(
+      ctx, { getConfig, catalog, acpPool, bridgeState, bridgeSteps, acpMcpCaches }, attemptDeps, attemptInput, slot,
+    ),
     agyVersion: opts.version,
     resolveAgyVersion: opts.resolveVersion,
     backgroundObserver: opts.backgroundWakeup,
@@ -337,7 +369,7 @@ export function createAuxFeatureServices(opts: {
     cfg: getConfig, bin, pool, geminiKeys: opts.geminiKeys, catalog, semaphore: opts.semaphore, log,
     agyVersion: opts.version, resolveAgyVersion: opts.resolveVersion,
     effortUnsupported: opts.effortUnsupported, onEffortUnsupported: opts.rememberEffortUnsupported,
-    sessions: opts.sessionsSvc, activeRun: (id) => opts.adapter.activeRun(id), store: opts.store,
+    sessions: opts.sessionsSvc, sessionWorkspace: opts.sessionWorkspace, activeRun: (id) => opts.adapter.activeRun(id), store: opts.store,
   })
   return { translationWorkers, translation, imageService, btw, stateDir }
 }

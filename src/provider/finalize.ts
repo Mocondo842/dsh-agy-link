@@ -202,6 +202,7 @@ function writeSuccessBinding(input: FinalizeInput): void {
   const watermarkBaseline = input.binding === undefined || input.binding.conversationId === finalId ? prevCount : 0
   const confirmed = input.rec.getResultEvent()?.ok && !input.outcome.idleGraceTerminated
   const measuredInputTokens = confirmed ? resolveInputTokens(input, undefined) : undefined
+  const firstMeasuredInputTokens = confirmed ? resolveFirstInputTokens(input) : undefined
   const inputTokens = measuredInputTokens ?? previous?.lastInputTokens
   const oldTokens = previous?.lastInputTokens ?? 0
   const compacted = oldTokens >= 40_000 && inputTokens !== undefined && inputTokens < oldTokens * 0.55
@@ -210,9 +211,15 @@ function writeSuccessBinding(input: FinalizeInput): void {
   const resolvedCwd = input.binding?.cwd || input.cwd
   // Fixed context overhead (agy system prompt + tool schemas) = measured total
   // minus the estimated prompt text; persisted for the next compaction card.
-  const contextOverheadTokens = measuredInputTokens !== undefined && typeof input.prompt === 'string'
-    ? Math.max(0, measuredInputTokens - estimatePromptTokens(input.prompt))
-    : previous?.lastContextOverheadTokens
+  // Only measure it on a fresh conversation, where the prompt carries
+  // everything sent: on a resumed turn the prompt is just the incremental
+  // message while the measured total includes the whole history, so
+  // re-deriving here records the history itself as overhead and the next
+  // card reports afterTokens > beforeTokens (#373 regression). Resumed turns
+  // keep the value measured when the conversation was fresh.
+  const contextOverheadTokens = previous === undefined && firstMeasuredInputTokens !== undefined && typeof input.prompt === 'string'
+    ? Math.max(0, firstMeasuredInputTokens - estimatePromptTokens(input.prompt))
+    : previous?.lastContextOverheadTokens ?? input.binding?.lastContextOverheadTokens
   input.store.set(input.sessionAccountKey, {
     conversationId: finalId,
     lastMessageCount: Math.max(watermarkBaseline, input.messages.length),
@@ -222,6 +229,7 @@ function writeSuccessBinding(input: FinalizeInput): void {
     sentImageIds: mergeSentImageIds(input.binding?.sentImageIds, input.newlySentImageIds),
     sentSystemHash: compacted ? undefined : acknowledged?.nextSystemHash ?? previous?.sentSystemHash,
     sentSnapshotHashes: acknowledged?.nextSnapshotHashes ?? previous?.sentSnapshotHashes,
+    prefixDirectoryHash: acknowledged?.nextSystemHash ? acknowledged.nextPrefixDirectoryHash : previous?.prefixDirectoryHash,
     prefixFilesExpireAt: acknowledged?.nextSystemHash ? acknowledged.nextPrefixFilesExpireAt : previous?.prefixFilesExpireAt,
     ...(typeof inputTokens === 'number' && inputTokens > 0 ? { lastInputTokens: inputTokens } : {}),
     ...(typeof contextOverheadTokens === 'number' ? { lastContextOverheadTokens: contextOverheadTokens } : {}),
@@ -537,6 +545,26 @@ function resolveInputTokens({ rec, acpResultUsage }: FinalizeInput, binding: Ses
     if (measured !== undefined) return measured
   }
   return calcPromptTokens(rec.lastUsage) ?? envelope ?? binding?.lastInputTokens
+}
+
+/** First measured prompt occupancy of a fresh conversation's turn: later steps
+ * include tool outputs accumulated mid-turn and would overstate fixed overhead. */
+function resolveFirstInputTokens({ rec, acpResultUsage }: FinalizeInput): number | undefined {
+  for (let i = 0; i < rec.length; i++) {
+    const event = rec.eventAt(i)
+    if (event?.kind !== 'step' || !event.usage) continue
+    const measured = calcPromptTokens(event.usage)
+    if (measured !== undefined) return measured
+  }
+  if (acpResultUsage) {
+    for (let i = 0; i < rec.length; i++) {
+      const event = rec.eventAt(i)
+      if (event?.kind !== 'result') continue
+      const measured = calcPromptTokens(event.usage)
+      if (measured !== undefined) return measured
+    }
+  }
+  return calcPromptTokens(rec.lastUsage)
 }
 
 export function calcPromptTokens(usage: RawUsage | null | undefined): number | undefined {

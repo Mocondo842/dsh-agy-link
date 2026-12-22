@@ -200,6 +200,11 @@ export interface PluginConfig {
    */
   selectedModels: readonly string[]
   askTool: boolean
+  /**
+   * Default effort for `agy_ask` calls that name no level (argument or model
+   * word). Empty = use `defaultEffort` like every other call.
+   */
+  askDefaultEffort: string
   /** Directory where inbound images are staged for agy (path-based multimodal). */
   mediaDir: string
   /** Images older than this are swept from mediaDir. */
@@ -369,6 +374,13 @@ export interface PluginConfig {
    */
   nativeSubagents: boolean
   /**
+   * Markdown decision quick-fill chips (default: true). Set false to skip
+   * installDecisionChips() entirely: no MutationObserver / scroll-settle scans
+   * and no .agy-decision-container injection (#404). Native ask_user_question
+   * cards are unaffected.
+   */
+  showDecisionChips: boolean
+  /**
    * Show the union of models supported by every enabled pool account in the
    * picker (default: false = strict single-account isolation). Opt-in so a
    * multi-account user can pick a model owned by another account and let
@@ -376,7 +388,7 @@ export interface PluginConfig {
    */
   poolWideCatalog: boolean
   // ---- image generation (`dsh-agy-image` CLI, purpose:'image' adapter route) ----
-  /** Chat model that drives the `generate_image` / `image-generator` call ('' = defaultModel → Gemini 4 Hydrogen when discovered, else Gemini Flash). */
+  /** Chat model that drives the `generate_image` / `image-generator` call ('' = defaultModel → Gemini Helium → Gemini 4 Hydrogen → Gemini Flash, by what is discovered). */
   imageModel: string
   /** Reasoning effort for prompt planning and visual self-review (default `medium`: balanced quality and latency). */
   imageEffort: string
@@ -389,7 +401,7 @@ export interface PluginConfig {
   /** Extra attempts after a retryable image failure (default 1). */
   imageRetries: number
   // ---- `/btw` side questions ----
-  /** Model used for `/btw` side questions (`''` = auto: `defaultModel` → Gemini 4 Hydrogen → Gemini Flash). */
+  /** Model used for `/btw` side questions (`''` = auto: `defaultModel` → Gemini Helium → Gemini 4 Hydrogen → Gemini Flash). */
   /** Register the `/agy-btw` side-question command at all (default true). Off needs a restart. */
   btwEnabled: boolean
   btwModel: string

@@ -42,6 +42,8 @@ export function apply(ctx: Context, entryConfig: Record<string, unknown> = {}): 
     accounts: () => services.pool.getAccounts(),
     sweepStaging: () => services.pool.sweepStaleStaging(),
     sweepLogs: () => services.pool.sweepOldLogs(getConfig().logRetentionDays),
+    sweepStagingAsync: (run) => services.pool.sweepStaleStagingAsync(run),
+    sweepLogsAsync: (run) => services.pool.sweepOldLogsAsync(getConfig().logRetentionDays, run),
     ...(getConfig().syncAccountCustomizations ? { syncEcosystem: () => services.ecosystem?.syncAllAsync() } : {}),
     log,
     reapOrphans: getConfig().reapOrphanMcp,
@@ -51,6 +53,7 @@ export function apply(ctx: Context, entryConfig: Record<string, unknown> = {}): 
   mountBootProbes(ctx, services)
 
   const syncAdapterRegistration = createAdapterSync(ctx, services)
+  services.setAdapterSync?.(syncAdapterRegistration)
   syncAdapterRegistration()
 
   registerCommandsAndAutoTranslate(ctx, services)
@@ -98,6 +101,7 @@ export function apply(ctx: Context, entryConfig: Record<string, unknown> = {}): 
     services.quotaRefresher?.dispose()
     services.translationWorkers?.dispose()
     services.btw.dispose()
+    void services.geminiApp.dispose()
     acpPool.dispose()
     auth.dispose()
     void poolAuth.cancel()

@@ -205,7 +205,7 @@ export function resolveConfig(
       : base.fallbackModels,
     hiddenModels: asStringArray(get('hiddenModels')) ?? base.hiddenModels,
     selectedModels: asStringArray(get('selectedModels')) ?? base.selectedModels,
-    askTool: asBool(get('askTool')) ?? base.askTool,
+    askTool: asBool(get('askTool')) ?? base.askTool, askDefaultEffort: asString(get('askDefaultEffort')) ?? base.askDefaultEffort,
     mediaDir: asString(get('mediaDir')) ?? base.mediaDir,
     mediaTtlMs: asNum(get('mediaTtlMs')) ?? base.mediaTtlMs,
     mediaMaxBytes: asNum(get('mediaMaxBytes')) ?? base.mediaMaxBytes,
@@ -257,6 +257,7 @@ export function resolveConfig(
     showTranslateAction: asBool(get('showTranslateAction')) ?? base.showTranslateAction,
     showOrchestration: asBool(get('showOrchestration')) ?? base.showOrchestration,
     nativeSubagents: asBool(get('nativeSubagents')) ?? base.nativeSubagents,
+    showDecisionChips: asBool(get('showDecisionChips')) ?? base.showDecisionChips,
     poolWideCatalog: asBool(get('poolWideCatalog')) ?? base.poolWideCatalog,
     imageModel: asString(get('imageModel')) ?? base.imageModel,
     imageEffort: asString(get('imageEffort')) ?? base.imageEffort,
@@ -404,7 +405,7 @@ export function resolveConfig(
     if (sd !== undefined) cfg.mcpSchemaDoctor = sd
   }
   if (env.DSH_AGY_MCP_TOOL_ALLOWLIST) cfg.mcpToolAllowlist = env.DSH_AGY_MCP_TOOL_ALLOWLIST; if (env.DSH_AGY_MCP_EAGER_TOOLS !== undefined) cfg.mcpEagerTools = env.DSH_AGY_MCP_EAGER_TOOLS; if (env.DSH_AGY_BOOT_PROBE_ENABLED !== undefined) cfg.bootProbeEnabled = asBool(env.DSH_AGY_BOOT_PROBE_ENABLED) ?? cfg.bootProbeEnabled
-  if (env.DSH_AGY_ASK_QUESTION_BRIDGE !== undefined) {
+  if (env.DSH_AGY_ASK_DEFAULT_EFFORT !== undefined) cfg.askDefaultEffort = env.DSH_AGY_ASK_DEFAULT_EFFORT; if (env.DSH_AGY_ASK_QUESTION_BRIDGE !== undefined) {
     const ab = asBool(env.DSH_AGY_ASK_QUESTION_BRIDGE)
     if (ab !== undefined) cfg.askQuestionBridge = ab
   }
@@ -493,10 +494,8 @@ export function resolveConfig(
     const so = asBool(env.DSH_AGY_SHOW_ORCHESTRATION)
     if (so !== undefined) cfg.showOrchestration = so
   }
-  if (env.DSH_AGY_NATIVE_SUBAGENTS !== undefined) {
-    const ns = asBool(env.DSH_AGY_NATIVE_SUBAGENTS)
-    if (ns !== undefined) cfg.nativeSubagents = ns
-  }
+  if (env.DSH_AGY_NATIVE_SUBAGENTS !== undefined) cfg.nativeSubagents = asBool(env.DSH_AGY_NATIVE_SUBAGENTS) ?? cfg.nativeSubagents
+  if (env.DSH_AGY_SHOW_DECISION_CHIPS !== undefined) cfg.showDecisionChips = asBool(env.DSH_AGY_SHOW_DECISION_CHIPS) ?? cfg.showDecisionChips
   if (env.DSH_AGY_POOL_WIDE_CATALOG !== undefined) {
     const pwc = asBool(env.DSH_AGY_POOL_WIDE_CATALOG)
     if (pwc !== undefined) cfg.poolWideCatalog = pwc

@@ -1,7 +1,7 @@
 <h1 align="center">🛰️ dsh-agy-link</h1>
 
 <p align="center">
-  <b>DeepSeek Harness × Google Antigravity</b> — 多账号智能池化与官方 agy CLI / ACP 双通道桥接 / Multi-Account Pool & Native agy CLI / ACP Bridge for DSH
+  <b>DeepSeek Harness × Google Antigravity / Gemini App / Gemini API Key</b> — 统一多凭证池与官方 agy CLI / ACP 桥接 / Unified Multi-Credential Pool & Native Bridge for DSH
 </p>
 
 <p align="center">
@@ -10,7 +10,7 @@
   <a href="https://github.com/amlyczz/dsh-agy-link/stargazers"><img src="https://img.shields.io/github/stars/amlyczz/dsh-agy-link?style=flat&logo=github&color=f59e0b" alt="GitHub stars"/></a>
   <a href="https://github.com/amlyczz/dsh-agy-link/network/members"><img src="https://img.shields.io/github/forks/amlyczz/dsh-agy-link?style=flat&logo=github" alt="GitHub forks"/></a>
   <a href="https://github.com/amlyczz/dsh-agy-link/actions/workflows/ci.yml"><img src="https://github.com/amlyczz/dsh-agy-link/actions/workflows/ci.yml/badge.svg" alt="CI"/></a>
-  <img src="https://img.shields.io/badge/license-MIT-lightgrey" alt="MIT"/>
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MITNC--1.0-red.svg" alt="License: MITNC-1.0"/></a>
   <img src="https://img.shields.io/badge/node-%3E%3D24-green" alt="node"/>
   <img src="https://img.shields.io/badge/agy-%3E%3D1.5-purple" alt="agy >=1.5"/>
 </p>
@@ -27,7 +27,7 @@
 
 # 中文
 
-把 **Google Antigravity 模型接入 DeepSeek Harness（DSH）** —— 支持**按模型族独立路由的多账号智能池化**、**CLI 优先官方多 Bucket 配额监控（5 小时滚动 + 7 天周额度）**、**短进程 `-p` 与持久化 `agy acp` 双传输模式**、**浏览器免粘贴一键登录**、**对话内生图（`agy_image` / `/agy image` / `dsh-agy-image`）**、**多模态附件与 Generative UI 内嵌渲染**，以及**多账号定制生态白名单同步**。由官方未修改的 `agy` CLI 驱动，完整支持流式输出、思考折叠、原生工具卡片与 1M 物理上下文精确计量。
+把 **Google Antigravity、Gemini App 与 Gemini API Key 等统一接入 DeepSeek Harness（DSH）** —— 支持**统一多凭证池混排与拖动排序**、**按模型族独立路由的多账号智能池化**、**CLI 优先官方多 Bucket 配额监控（5 小时滚动 + 7 天周额度）**、**短进程 `-p` 与持久化 `agy acp` 双传输模式**、**浏览器免粘贴一键登录**、**对话内生图（`agy_image` / `/agy image` / `dsh-agy-image`）**、**多模态附件与 Generative UI 内嵌渲染**，以及**多账号定制生态白名单同步**。由官方未修改的 `agy` CLI 驱动，完整支持流式输出、思考折叠、原生工具卡片与 1M 物理上下文精确计量。
 
 <p align="center">
   <img src="./docs/assets/console.png" alt="Antigravity 4 标签管理控制台 — 多账号池、三级瀑布流路由与多 Bucket 配额监控" width="760" />
@@ -78,7 +78,8 @@
 - 🔄 **三级瀑布流与凭证混排调度 (`google_pool` / `pool_fallback` / `gemini_api_key`)**：支持 `expiry_first`（快过期优先）与 `manual_order`（严格按 `credentialOrder` OAuth + API Key 混排顺次切换）策略；L1 免费配额耗尽后可按 `credits_then_key` / `key_then_credits` 顺序平滑瀑布流降级至 L2 **AI Credits**（`useG1Credits` / `/agy credits`）或 L3 **Gemini API Key 备用池**，配合 **配额重置卡**（`/agy reset-card`）与 `RoutingChangeBus` 实时唤醒，对话不中断。
 - 📊 **CLI 优先多 Bucket 配额监控与自动预热**：默认通过官方 `agy -p /usage` 采集配额（`quotaViaCli: true`），同时展示 **5 小时滚动额度** 与 **7 天周额度** 及消耗节奏指示；支持单账号/一键预热及宿主驱动的持久化预热进度条，可按需开启到达重置窗口自动预热（`autoWarmup`）。
 - 🧠 **抖动安全鉴权与风控熔断**：基于 agy 运行日志的 `keyringAuth` 传输证据精准区分代理抖动（自动按 `NETWORK` 重试）与真实登出（粘性 `authRequired` 需二次确认），绝不误伤健康账号；遇 `TOS_VIOLATION` 立即隔离该账号并停止自动故障转移，防止连坐封号。
-- 🔑 **浏览器免粘贴 OAuth、Token 与 API Key 导入**：控制台统一三标签添加弹窗，支持一键唤起系统浏览器 PKCE 回环捕获凭证（含手动回调粘贴兜底）、`refresh_token` / Token JSON 直接导入以及多 Gemini API Key 管理。
+- 🔑 **统一凭据入口（OAuth / Token / API Key，开启实验开关后解锁 Gemini App）**：控制台「➕ 添加账号」弹窗默认收纳浏览器免粘贴 PKCE 回环登录（含手动回调粘贴兜底）、`refresh_token` / Token JSON 导入与多 Gemini API Key 管理；在「功能与界面 → 实验性功能」手动开启后额外解锁 **Gemini App (Task Mode)** 桌面端通道。具备抖动安全 `NETWORK`/`AUTH` 区分与 `TOS_VIOLATION` 熔断。
+- 🧪 **实验性可选通道：Gemini App 桌面端**（**默认关闭**，留给社区共建）：与主 `agy` CLI 完全解耦；需手动在 **功能与界面 → 实验性功能** 中开启。详见下文 [实验性通道说明](#-实验性通道gemini-app-桌面端默认关闭--社区共建) 与 [docs/GEMINI-APP-ARCHITECTURE.md](./docs/GEMINI-APP-ARCHITECTURE.md)。
 - 🌐 **独立账号代理**：每个 OAuth 账号与 API Key 均可单独配置 HTTP(S) / SOCKS 代理，未配置时回退全局代理或自动探测系统代理。
 
 ---
@@ -88,18 +89,18 @@
 | 能力 | 说明 |
 | --- | --- |
 | 🎨 **官方专属品牌与 4 标签控制台** | `assets/icon.svg` 矢量微标自适应深浅主题；顶部 `AGY · 别名` 徽标弹窗与「设置 → 插件 → Antigravity」共用 **账号与配额 / 模型与编排 / 功能与界面 / 运行与生态** 4 标签控制台，窄屏自动切换全屏抽屉并支持触控重排 |
-| 📋 **按账号真实模型目录与编排器配置** | 同步 `agy 1.5.25`（含 `Gemini 4 Neon / Carbon / Hydrogen`、`Orchestrator` 与 `Claude Opus/Sonnet 5.5`）模型目录，提供允许清单勾选（`selectedModels`）、`poolWideCatalog` 并集路由、动态思考档自愈，以及 Orchestrator 上级 Planner / 下级 Executor 独立模型配置 |
+| 📋 **按账号真实模型目录与编排器配置** | 同步 `agy 1.6.1`（含 `Gemini Helium`、`Gemini 4 Neon / Carbon / Hydrogen`、`Orchestrator` 与 `Claude Opus/Sonnet 5.5`）模型目录，提供允许清单勾选（`selectedModels`）、`poolWideCatalog` 并集路由、动态思考档自愈，以及 Orchestrator 规划（Planner）/ 执行（Executor）独立模型配置 |
 | 🛡️ **4 档权限、OS 沙箱、反向 MCP 桥与提问直连** | 支持 `skip`、`auto`、`accept-edits`、`plan`（`/aplan` 单次只读守卫）与 `--sandbox`；`mcpBridge` 支持 `global/workspace/both/acp`（ACP 会话级直传）、标准 MCP 工具桥接（DSH PTC 模式下隐藏并拒绝原始 `run_code` 程序）、超长工具名自动压缩与独立 `mcpSchemaDoctor`；`askQuestionBridge` 将 CLI `ask_question` 与 MCP `ask_user_question` 直接桥接至 DSH 原生交互提问卡片。详见[桥接配置](docs/CONFIGURATION.md) |
 | ⚡ **默认持久化 `agy acp` / CLI (`-p`) 双传输** | 默认开启持久化 `agy acp` stdio JSON-RPC 会话池（主回合与 `isAux` 辅助请求均复用，支持在途非守护后台任务/子代理/Swarm 自动异步保活并在人工 steer 时立即让行，流前异常无缝回退 `cli`）；后台 `/usage` 配额刷新自动避让活跃对话回合 |
-| 🃏 **全链路工具卡片与 Generative UI** | 镜像 Terminal / Diff / Read / Search / MCP（含 `alwaysLoad` 阈值调控与直调拆解）卡片，并为 `swarm`、`run_workflow`、`schedule`、`manage_task`、子代理与 `image-generator` 提供专属卡片；工具结果会剥离 agy 状态信封、解出 MCP `CallToolResult` 载荷（含内联与附件图片）；支持 `<agent-embed>` 严格 CSP 沙箱微件 |
+| 🃏 **全链路工具卡片与 Generative UI** | 镜像 Terminal / Diff / Read / Search / MCP（含 `alwaysLoad` 阈值调控与直调拆解）卡片，并为 `swarm`、`run_workflow`、`schedule`、`manage_task`、子代理与 `image-generator` 提供专属卡片；工具结果会剥离 agy 状态信封、解出 MCP `CallToolResult` 载荷（含内联图片）；支持 `<agent-embed>` 严格 CSP 沙箱微件 |
 | 🧭 **Orchestrator 编排页（右栏）** | 新增「编排」页与头部入口：两个席位卡（planner / executor 及其模型、调用次数、最近上下文）、planner 的计划（Markdown 渲染）、`update_steps` 待办、子代理与后台任务、按席位着色的工具步骤流，以及本轮 token 与真实上下文窗口；支持 `showOrchestration` / `nativeSubagents` 一键显隐与禁用 |
 | 🎬 **多模态附件、内联播放与远程内置预览** | 通过 `--add-dir` / `addDirs` 安全暂存 **图片、PDF、音频、视频** 附件（非图单文件默认上限 `mediaMaxFileBytes` 20 MiB）；聊天内支持图片全屏灯箱、视频预览、**内联 `<audio>` 播放器**、Mermaid 图表、交互决策芯片与上下文压缩卡；支持 `builtInMediaPreviewOnly` 仅内置预览（远程浏览器自动强制启用） |
 | 📊 **原生上下文缓存与 1M 计量** | 无损映射 `cache_read_tokens`、思考 token 与 1M 物理上下文负载计量；超长上下文自动采用 8:2 掐头去尾并按阈值切为临时 `.md` 分页读取 |
-| 🎨 **对话内生图与命令行生图** | 注册 `agy_image` DSH 工具（`imageTool: true`）、`/agy image` 命令、`image-generator` 卡片与 `dsh-agy-image` CLI；默认 `gemini-4-hydrogen`（下架的 `gemini-3.8-flash` 只在更旧的 agy 目录里才会被选到），均衡 `medium` 思考档 |
+| 🎨 **对话内生图与命令行生图** | 注册 `agy_image` DSH 工具（`imageTool: true`）、`/agy image` 命令、`image-generator` 卡片与 `dsh-agy-image` CLI；默认 `gemini-helium`，目录中没有时回退 `gemini-4-hydrogen`（下架的 `gemini-3.8-flash` 只在更旧的 agy 目录里才会被选到），均衡 `medium` 思考档 |
 | 🗣 **`/tsl` 大白话翻译 & `/atw` 旁路提问** | `/tsl`（`tslEnabled` 可开关）每会话 1:1 绑定持久化译文卡片（支持替换原文）；`/atw`（`btwEnabled` 可开关）在输入框上方悬浮流式只读问答卡片（SSE 推送 + 多线程切换 + 只读工具步骤，不打断主回合、不污染会话历史） |
 | 🧩 **定制生态同步与对话存储清理** | 查看/开关主账号 `plugins`，清点 `mcp` / `skills` / `rules` / `agents`，并按白名单镜像同步至隔离账号池（严格排除凭据、私钥与钥匙串）；支持 `/agy conversations` 与控制台内检查、清理与压缩本地对话占用 |
 | ⚡ **全量 `/a*` 快捷斜杠命令族** | 一级命令 `/aplan`、`/agoal`、`/agrill`、`/aboost`、`/aswarm`、`/ateamwork`、`/aschedule`、`/abrowser`、`/acmd`（支持 ACP `available_commands_update` 清单查验与首行索引 0 保序直发主会话），元操作 `/acompact`、`/afork`、`/alearn`、`/atw`（均可通过 `slashCommandsEnabled` 开关） |
-| 🌐 **四语国际化与 UI 开关** | 原生接入 `zh` / `en` / `es` / `pt-BR` 四语言字典；提供 `showHeaderBadge`、`showTranslateAction`、`showOrchestration` 与 `nativeSubagents` opt-out 开关 |
+| 🌐 **四语国际化与 UI 开关** | 原生接入 `zh` / `en` / `es` / `pt-BR` 四语言字典；提供 `showHeaderBadge`、`showTranslateAction`、`showOrchestration`、`nativeSubagents` 与 `showDecisionChips` opt-out 开关 |
 
 ---
 
@@ -112,7 +113,9 @@
 | **3. Node.js ≥ 24** | DSH 运行环境；`node --version` 验证 |
 | **4. Google Antigravity `agy` CLI (≥ 1.5)** | 按 [Google 官方安装文档](https://antigravity.google/docs/cli/install) 安装；`agy --version` 验证 |
 
-> 💡 即使 `agy` 尚未登录，也可以直接安装插件；随后点击顶部 `AGY` 徽标或进入「设置 → 插件 → Antigravity」，点击「➕ 添加 Google 账号」即可直接在浏览器中完成登录。
+> 💡 即使 `agy` 尚未登录，也可以直接安装插件；随后点击顶部 `AGY` 徽标或进入「设置 → 插件 → Antigravity」，点击「➕ 添加账号」即可直接在浏览器中完成登录。
+>
+> 💡 **与「Gemini App」通道的区别**：**主通道、`agy` 对话、配额监控及「一键预热 / 自动预热」均仅依赖官方 `agy` CLI，不需要安装 Gemini 桌面端。** 仅当你主动启用可选的 `Gemini App (Task Mode)` 对等通道时，才需要对应条件（控制台自动按宿主平台适配）：macOS 需安装 `/Applications/Gemini.app` 并在系统设置中授予辅助功能权限（驱动使用系统自带 `osascript`，无需 `cua-driver`）；Windows 需安装 `Gemini.exe`；Linux / 无头环境通过填写远端 macOS/Windows Worker 地址接入。
 
 ---
 
@@ -132,7 +135,7 @@ dsh plugin --profile web add dsh-agy-link
 #   /agy status
 
 # 3. 登录与添加账号：
-#   方式 A：点击顶部导航栏的 "AGY (n)" 徽标 → "➕ 添加账号 / 密钥"，支持浏览器一键登录、导入 Token 或添加 Gemini API Key；
+#   方式 A：点击顶部导航栏的 "AGY (n)" 徽标 → "➕ 添加账号"，支持浏览器一键登录、导入 Token、Gemini API Key 或可选 Gemini App；
 #   方式 B：执行 /agy auth 为主账号发起登录，/agy pool 查看账号 ID，
 #           再用 /agy auth <账号 ID|别名|邮箱> 重新登录备用账号，/agy auth-status 查询结果。
 
@@ -173,7 +176,7 @@ dsh plugin --profile <profile> add dsh-agy-link@latest
 
 ## 🗣 `/tsl` 大白话翻译
 
-`/tsl` 调用 Gemini 模型（默认 `gemini-4-hydrogen` · `low`，耗时约 12 秒；可在设置面板改选 `medium` / `high` 或其他 Gemini 模型）将当前会话的回复重写为通俗口语化的大白话。
+`/tsl` 调用 Gemini 模型（默认 `gemini-helium` · `low`，耗时约 12 秒；可在设置面板改选 `medium` / `high` 或其他 Gemini 模型）将当前会话的回复重写为通俗口语化的大白话。
 
 ```bash
 /tsl                       # 翻译上一轮已完成的回复
@@ -195,7 +198,7 @@ dsh plugin --profile <profile> add dsh-agy-link@latest
 
 ## 🎨 生图（`agy_image` + `/agy image` + `dsh-agy-image`）
 
-插件把 `agy` 内置生图（`generate_image` / `image-generator`）接入三条统一入口，全部底层复用同一个 `ImageService` 与真实 `AgyAdapter`（`purpose: 'image'`），共享号池调度、配额/地区失败自动换号、代理与 `--effort` 自愈重试。未显式配置时自动选用 `gemini-4-hydrogen`（仅在更旧的 agy 目录里没有它时才退回已下架的 `gemini-3.8-flash`），默认思考档为均衡的 `medium`。
+插件把 `agy` 内置生图（`generate_image` / `image-generator`）接入三条统一入口，全部底层复用同一个 `ImageService` 与真实 `AgyAdapter`（`purpose: 'image'`），共享号池调度、配额/地区失败自动换号、代理与 `--effort` 自愈重试。未显式配置时自动选用 `gemini-helium`，目录中没有时用 `gemini-4-hydrogen`（仅在更旧的 agy 目录里两者都没有时才退回已下架的 `gemini-3.8-flash`），默认思考档为均衡的 `medium`。
 
 1. **对话内工具 `agy_image`**：默认开启（`imageTool: true`），任意 DSH 模型（包括非 Antigravity 模型）均可在对话中直接调用 Antigravity 生图或改图。
 2. **斜杠命令 `/agy image`（别名 `/agy img`）**：在聊天框内快速生成或编辑图片，结果直接渲染为内联 Markdown 图片与元信息；模型执行过程中调用的 `image-generator` 子代理也会渲染为带缩略图与灯箱的预览卡片。
@@ -230,6 +233,26 @@ dsh plugin --profile <profile> add dsh-agy-link@latest
 | **工作流桥接** | `/agy btw <问题>`（只读旁路提问）· `/agy fork [list\|restore <id>\|<提示>]`（分支快照与回溯）· `/agy grill [主题]` / `/agy grill-me`（结构化需求对齐追问）· `/agy learn [--apply] [焦点]`（沉淀 Skill/Rule 到 `.agents/`）· `/agy compact [焦点]`（压缩摘要并重置绑定）· `/agy doctor` |
 | **顶级 `/a*` 快捷命令（直入会话）** | `/aplan [任务]`（单轮只读）· `/agoal <目标\|status\|...>`（立项并开跑）· `/agrill [主题]` · `/aboost [任务]` · `/aswarm <任务>` · `/ateamwork <任务>` · `/aschedule <指令>` · `/abrowser <任务>` · `/acmd </命令\|list>`。**仅 Antigravity 会话可用**；其他 provider 的会话会返回「需先切换到 Antigravity」的说明卡（`/agy ...` 命令不受限制） |
 | **顶级 `/a*` 快捷命令（旁路/元操作）** | `/atw <问题>`（只读旁路问答卡片）· `/tsl`（大白话翻译）· `/acompact [焦点]` · `/afork [...]` · `/alearn [--apply] [焦点]` |
+
+---
+
+## 🧪 实验性通道：Gemini App 桌面端（默认关闭 / 社区共建）
+
+本插件保留了 **Gemini App (Task Mode)** 桌面端对等通道代码，但**默认关闭**且**在关闭状态下隐藏对应卡片与添加入口、不触发任何系统探测**。
+
+- **为什么默认关闭**：Gemini App 内置的消费级 Task Mode Harness 与官方工程级 `agy` CLI 相比**编码效果差距明显**（缺乏原生结构化工具卡片、Prompt Cache 控制与深度仓库验证闭环，且 OS UIA 轮询延迟更高）。**日常写代码强烈建议以 `agy` CLI + OAuth 号池 + `GEMINI_API_KEY` 为主。**
+- **定位与安全边界**：仅适合希望在零封号风险前提下（纯桌面 UIA，不扒 Cookie、不挂 CDP、不改二进制）复用消费级 Gemini App 独立 5h/周额度桶的用户，或供社区继续完善。
+- **如何手动开启**：打开 Antigravity 管理控制台 → **功能与界面 → 实验性功能 → Gemini App 桌面端通道（开启）**，开启后即可在「➕ 添加账号」弹窗中看到 **Gemini App** 标签页。关闭该开关会立即隐藏卡片/入口并释放路由归属。
+
+### 当前平台进度与已知问题（欢迎社区 PR）
+
+| 平台 | 当前实现状态 | 已知限制 / 待完善 |
+| --- | --- | --- |
+| **Windows (`Gemini.exe 1.29+`)** | 内核隔离 Win32 后台桌面（`WinSta0\\DshGeminiBg`，零抢焦点）、纯 C# 5 UIA 原生直聊与思考/Markdown 解析、`session-threads.json` 持久化与同名消歧、无损超长历史归档、`Usage limits` 用量读取、通用中途自动授权（`TryApprovePendingAuth`）、`--user-data-dir` 多实例隔离 | 强依赖官方桌面端 UIA 控件树与文案，官方版本更新可能引发选择器漂移；冷启动/切后台桌面耗时较长；中途授权匹配规则可能随官方界面改动失效；无法复用 DSH 原生工具/Skills/子代理；`Gemini.exe 1.29.2` 禁用 `--proxy-server`（仅走环境变量与 `sys_preferences.json`） |
+| **macOS (`Gemini.app`)** | 仍走 `osascript` 辅助功能 + `.gemini-handoff/` 文件交接 | 尚未移植原生 UIA 直聊、思考解析、用量读取与后台隔离桌面 |
+| **Linux / 无头环境** | 仅支持远端 `remote-worker` HTTP 桥接 | 需自备远端 macOS/Windows 节点 |
+
+> 另注：Google 2026 年 12 月已启动官方 Google AI Ultra 第三方 Coding Agent 试点（inference-only OAuth）；待官方渠道扩大开放后，将是比桌面 UIA 更优雅的长期方案。
 
 ---
 
@@ -286,6 +309,9 @@ Windows 上所有 `agy.exe` 共用同一个凭据管理器条目 `gemini:antigra
 ### `agy` 自己的自动更新子进程也会闪窗？
 `agy >= 1.4.2` 会在距上次更新检查满 15 分钟后派生可见控制台检查链。插件默认在 Windows 上启用 `suppressAgyAutoUpdate`（环境变量 `DSH_AGY_SUPPRESS_AUTOUPDATE`），每次 spawn 前刷新对应 `agy home` 的 `last_check.timestamp`，避免派生可见窗口链；手动运行 `agy update` 完全不受影响。
 
+### Windows 下 `agy` 自更新到一半后所有对话都报 `AGY_NOT_INSTALLED`（`agy binary not found`）？
+这是 `agy` 自身更新器的换名流程：它先把运行中的 `agy.exe` 改名为 `agy.exe.<时间戳>.old`，写出 `.new` 后再换回。2026-12-17 实机遇到过换回没完成、且留下的 `.new` 自己都起不来（Go runtime 直接 panic）——常驻的 `agy acp` 仍靠内存里的旧进程继续服务，直到切模型或重启要拉起新进程时才集体失败。`>= 0.6.178` 起，插件正常探测不到 `agy` 时会自动从安装目录的 `agy.exe.<数字>.old` 备份里按新→旧挑一个，用真正的 `--version` 证明能跑后再恢复为 `agy.exe`，并把已过期的 `.new` 改名为 `.new.corrupt-*` 隔离（新鲜 `.new` 视为仍在下载，不碰）；宿主日志会打印 `[agy-bin] restored agy ...`，回来后直接重发消息即可，无需重启 DSH。没有任何备份通过校验时仍按原样报 `AGY_NOT_INSTALLED`，也可手动把任一 `agy.exe.*.old` 复制回 `agy.exe` 或重装 agy。
+
 ### 某个模型选定思考强度后提示 `--effort is not supported`？
 插件内置思考强度自适应学习：遇到模型拒绝 `--effort` 时自动无参数原样重放确保本轮完成，并将该模型记入 `~/.dsh/agy-link/effort-unsupported.json`，后续自动隐藏该模型的档位选择。
 
@@ -311,6 +337,7 @@ DSH 0.3 的 PTC 只公开程序入口 `run_code`。从 DSH 0.2.3 开始，使用
 
 - [docs/CONFIGURATION.md](./docs/CONFIGURATION.md) — 全量配置键、环境变量、默认值与无头最小权限参考（唯一真相源）
 - [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) — 分层架构、Provider 流水线、HTTP 路由与开发门禁
+- [docs/GEMINI-APP-ARCHITECTURE.md](./docs/GEMINI-APP-ARCHITECTURE.md) — Gemini App (Task Mode) 跨平台对等通道架构与代理/交接设计
 - [docs/SECURITY-NOTES.md](./docs/SECURITY-NOTES.md) — 认证与凭据隔离、威胁模型、路由限域、`/embed` CSP 与 MCP 桥接边界
 - [docs/README.en.md](./docs/README.en.md) — English documentation
 
@@ -353,4 +380,4 @@ DSH 0.3 的 PTC 只公开程序入口 `run_code`。从 DSH 0.2.3 开始，使用
 
 ## 许可证
 
-MIT License.
+[MIT + NO CLAUDE License (MITNC-1.0)](./LICENSE)
